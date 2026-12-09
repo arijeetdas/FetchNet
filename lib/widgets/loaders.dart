@@ -32,7 +32,7 @@ class _EnergyLoaderState extends State<EnergyLoader> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final head = widget.onColor ? Colors.white : AppColors.orchid;
+    final head = widget.onColor ? Colors.white : context.brand.hot;
     final body = widget.onColor ? Colors.white : scheme.primary;
     return Semantics(
       label: 'Loading',
@@ -274,17 +274,13 @@ class _GradientProgressBarState extends State<GradientProgressBar> with TickerPr
             ampMax: ampMax,
             track: scheme.surfaceContainerHighest,
             dot: scheme.primary,
+            brand: LinearGradient(colors: context.brand.gradient.colors, stops: context.brand.gradient.stops),
           ),
         ),
       ),
     );
   }
 }
-
-final _horizontalBrand = LinearGradient(
-  colors: AppColors.brandGradient.colors,
-  stops: AppColors.brandGradient.stops,
-);
 
 class _BarPainter extends CustomPainter {
   _BarPainter({
@@ -296,6 +292,7 @@ class _BarPainter extends CustomPainter {
     required this.ampMax,
     required this.track,
     required this.dot,
+    required this.brand,
   }) : super(repaint: repaint);
 
   final Animation<double> phase;
@@ -305,6 +302,9 @@ class _BarPainter extends CustomPainter {
   final double ampMax;
   final Color track;
   final Color dot;
+
+  /// The brand gradient, left to right.
+  final LinearGradient brand;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -318,7 +318,7 @@ class _BarPainter extends CustomPainter {
       ..strokeWidth = thickness;
     // The brand gradient always spans just the coloured part (as the old flat
     // bar did), so its violet-to-orchid sweep is visible at any progress.
-    Shader gradientOver(double from, double to) => _horizontalBrand.createShader(
+    Shader gradientOver(double from, double to) => brand.createShader(
           Rect.fromLTRB(from - half, 0, math.max(to + half, from + half + thickness * 6), size.height),
         );
     final v = value();
@@ -385,5 +385,6 @@ class _BarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BarPainter old) => old.track != track || old.dot != dot || old.thickness != thickness;
+  bool shouldRepaint(_BarPainter old) =>
+      old.track != track || old.dot != dot || old.thickness != thickness || old.brand != brand;
 }

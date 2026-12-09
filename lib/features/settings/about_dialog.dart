@@ -90,7 +90,7 @@ class _AboutDialog extends StatelessWidget {
                       top: 0,
                       height: headerHeight,
                       child: DecoratedBox(
-                        decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+                        decoration: BoxDecoration(gradient: context.brand.gradient),
                         child: Stack(
                           children: [
                             const Positioned(right: -30, top: -40, child: _Ring(size: 150, opacity: 0.16)),
@@ -312,7 +312,7 @@ class _BuildRow extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              gradient: highlighted ? AppColors.brandGradient : null,
+              gradient: highlighted ? context.brand.gradient : null,
               color: highlighted ? null : scheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(10),
             ),
@@ -388,7 +388,7 @@ class _CheckForUpdatesButtonState extends State<_CheckForUpdatesButton> {
     return Opacity(
       opacity: 0.85,
       child: DecoratedBox(
-        decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(18)),
         child: SizedBox(
           height: 54,
           width: double.infinity,

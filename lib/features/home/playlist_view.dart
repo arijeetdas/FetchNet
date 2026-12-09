@@ -9,7 +9,6 @@ import '../../services/fetch_service.dart';
 import '../../services/storage_service.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/brand.dart';
-import '../../widgets/motion/motion_core.dart';
 import '../youtube/youtube_download_sheet.dart';
 import 'home_kit.dart';
 
@@ -427,7 +426,7 @@ class _EntryRow extends StatelessWidget {
                             )
                           else
                             DecoratedBox(
-                              decoration: const BoxDecoration(gradient: tileGradient),
+                              decoration: BoxDecoration(gradient: context.brand.tile),
                               child: Icon(list ? Icons.video_library_rounded : Icons.movie_rounded, color: Colors.white),
                             ),
                           if (!list) Positioned(left: 4, top: 4, child: OverlayPill(text: '$index')),

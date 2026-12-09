@@ -35,112 +35,121 @@ class EnginesScreen extends StatelessWidget {
     final android = !kIsWeb && Platform.isAndroid;
     final macos = !kIsWeb && Platform.isMacOS;
 
-    final body = ListView(
-      padding: EdgeInsets.fromLTRB(wide ? 28 : 16, MediaQuery.paddingOf(context).top, wide ? 28 : 16, 32 + MediaQuery.paddingOf(context).bottom),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.info_outline_rounded, size: 18, color: scheme.onSurfaceVariant),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'FetchNet doesn\'t download anything by itself. Two free, open-source engines do the work, and '
-                        'they update on their own, without an app update.',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant, height: 1.45),
+    // Builder: the padding must be read below SubPageScaffold's MediaQuery,
+    // which adds the floating header's height to the top.
+    final body = Builder(
+      builder: (context) => ListView(
+        padding: EdgeInsets.fromLTRB(
+          wide ? 28 : 16,
+          MediaQuery.paddingOf(context).top,
+          wide ? 28 : 16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline_rounded, size: 18, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'FetchNet doesn\'t download anything by itself. Two free, open-source engines do the work, and '
+                          'they update on their own, without an app update.',
+                          style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant, height: 1.45),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
 
-                // ───── yt-dlp ─────
-                const SectionLabel('Video & audio · yt-dlp'),
-                _EngineCard(
-                  name: 'yt-dlp',
-                  role: 'Video and audio from YouTube and thousands of other sites',
-                  icon: Icons.smart_display_rounded,
-                  status: services.engine.status,
-                  supported: services.engine.isSupported,
-                  lastChecked: () => services.prefs.lastEngineUpdateCheck,
-                  runsAs: android
-                      ? 'Built into the app, with Python, FFmpeg and QuickJS'
-                      : 'Official standalone build, in FetchNet\'s own folder',
-                  maintainers: 'The yt-dlp contributors',
-                  onUpdate: services.engine.update,
-                  onRetry: services.engine.initialize,
-                  links: [
-                    const _EngineLink(Icons.code_rounded, 'Source code', 'github.com/yt-dlp/yt-dlp', ytDlpRepo),
-                    const _EngineLink(Icons.public_rounded, 'Supported sites', 'The full list on GitHub', ytDlpSites),
-                    const _EngineLink(Icons.balance_rounded, 'License', 'Unlicense', ytDlpLicense),
-                    if (android)
-                      const _EngineLink(
-                        Icons.android_rounded,
-                        'youtubedl-android',
-                        'Runs yt-dlp on Android · GPL-3.0',
-                        youtubedlAndroidRepo,
-                      ),
-                  ],
-                  credits:
-                      'yt-dlp is maintained by its own community of contributors, as a fork of youtube-dl.'
-                      '${android ? ' On Android it runs through youtubedl-android by JunkFood02 (originally by yausername), '
-                                'which bundles Python, FFmpeg and QuickJS.' : ''}'
-                      ' FetchNet is not affiliated with yt-dlp.',
-                ),
+                  // ───── yt-dlp ─────
+                  const SectionLabel('Video & audio · yt-dlp'),
+                  _EngineCard(
+                    name: 'yt-dlp',
+                    role: 'Video and audio from YouTube and thousands of other sites',
+                    icon: Icons.smart_display_rounded,
+                    status: services.engine.status,
+                    supported: services.engine.isSupported,
+                    lastChecked: () => services.prefs.lastEngineUpdateCheck,
+                    runsAs: android
+                        ? 'Built into the app, with Python, FFmpeg and QuickJS'
+                        : 'Official standalone build, in FetchNet\'s own folder',
+                    maintainers: 'The yt-dlp contributors',
+                    onUpdate: services.engine.update,
+                    onRetry: services.engine.initialize,
+                    links: [
+                      const _EngineLink(Icons.code_rounded, 'Source code', 'github.com/yt-dlp/yt-dlp', ytDlpRepo),
+                      const _EngineLink(Icons.public_rounded, 'Supported sites', 'The full list on GitHub', ytDlpSites),
+                      const _EngineLink(Icons.balance_rounded, 'License', 'Unlicense', ytDlpLicense),
+                      if (android)
+                        const _EngineLink(
+                          Icons.android_rounded,
+                          'youtubedl-android',
+                          'Runs yt-dlp on Android · GPL-3.0',
+                          youtubedlAndroidRepo,
+                        ),
+                    ],
+                    credits:
+                        'yt-dlp is maintained by its own community of contributors, as a fork of youtube-dl.'
+                        '${android ? ' On Android it runs through youtubedl-android by JunkFood02 (originally by yausername), '
+                                  'which bundles Python, FFmpeg and QuickJS.' : ''}'
+                        ' FetchNet is not affiliated with yt-dlp.',
+                  ),
 
-                // ───── gallery-dl ─────
-                const SectionLabel('Images & posts · gallery-dl'),
-                _EngineCard(
-                  name: 'gallery-dl',
-                  role: 'Every image, video and audio file of posts and galleries',
-                  icon: Icons.collections_rounded,
-                  status: services.gallery.engine.status,
-                  supported: services.gallery.engine.isSupported,
-                  enabled: () => services.prefs.galleryEnabled,
-                  lastChecked: () => services.prefs.lastGalleryUpdateCheck,
-                  runsAs: android
-                      ? 'Official Python package from PyPI, run by the Python built in for yt-dlp'
-                      : macos
-                      ? 'gallery-dl\'s nightly standalone build, or one installed with Homebrew'
-                      : 'Official standalone build from Codeberg, checked against its checksums',
-                  maintainers: 'Mike Fährmann (mikf) and contributors',
-                  onUpdate: services.gallery.engine.update,
-                  onRetry: services.gallery.engine.initialize,
-                  links: const [
-                    _EngineLink(Icons.code_rounded, 'Source code', 'codeberg.org/mikf/gallery-dl', galleryDlRepo),
-                    _EngineLink(Icons.public_rounded, 'Supported sites', 'The full list', galleryDlSites),
-                    _EngineLink(Icons.balance_rounded, 'License', 'GPL-2.0', galleryDlLicense),
-                  ],
-                  credits:
-                      'gallery-dl is written by Mike Fährmann (mikf) and its contributors.'
-                      '${android ? ' On Android it uses requests, urllib3, idna, certifi and charset-normalizer from PyPI.' : ''}'
-                      ' FetchNet downloads the official release at runtime and is not affiliated with gallery-dl.',
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.tune_rounded, size: 16, color: scheme.onSurfaceVariant),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '"Keep engines up to date" and "Images & posts" are switched on or off on the main Settings page.',
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
+                  // ───── gallery-dl ─────
+                  const SectionLabel('Images & posts · gallery-dl'),
+                  _EngineCard(
+                    name: 'gallery-dl',
+                    role: 'Every image, video and audio file of posts and galleries',
+                    icon: Icons.collections_rounded,
+                    status: services.gallery.engine.status,
+                    supported: services.gallery.engine.isSupported,
+                    enabled: () => services.prefs.galleryEnabled,
+                    lastChecked: () => services.prefs.lastGalleryUpdateCheck,
+                    runsAs: android
+                        ? 'Official Python package from PyPI, run by the Python built in for yt-dlp'
+                        : macos
+                        ? 'gallery-dl\'s nightly standalone build, or one installed with Homebrew'
+                        : 'Official standalone build from Codeberg, checked against its checksums',
+                    maintainers: 'Mike Fährmann (mikf) and contributors',
+                    onUpdate: services.gallery.engine.update,
+                    onRetry: services.gallery.engine.initialize,
+                    links: const [
+                      _EngineLink(Icons.code_rounded, 'Source code', 'codeberg.org/mikf/gallery-dl', galleryDlRepo),
+                      _EngineLink(Icons.public_rounded, 'Supported sites', 'The full list', galleryDlSites),
+                      _EngineLink(Icons.balance_rounded, 'License', 'GPL-2.0', galleryDlLicense),
+                    ],
+                    credits:
+                        'gallery-dl is written by Mike Fährmann (mikf) and its contributors.'
+                        '${android ? ' On Android it uses requests, urllib3, idna, certifi and charset-normalizer from PyPI.' : ''}'
+                        ' FetchNet downloads the official release at runtime and is not affiliated with gallery-dl.',
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.tune_rounded, size: 16, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '"Keep engines up to date" and "Images & posts" are switched on or off on the main Settings page.',
+                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     return SubPageScaffold(title: 'Engines', background: !wide, body: body);
@@ -238,7 +247,7 @@ class _EngineCardState extends State<_EngineCard> {
                     width: 50,
                     height: 50,
                     decoration: BoxDecoration(
-                      gradient: AppColors.brandGradient,
+                      gradient: context.brand.gradient,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Icon(widget.icon, color: Colors.white, size: 26),
@@ -526,7 +535,7 @@ class _FactRow extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  gradient: highlighted ? AppColors.brandGradient : null,
+                  gradient: highlighted ? context.brand.gradient : null,
                   color: highlighted ? null : scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -569,7 +578,7 @@ class EnginesSummaryTile extends StatelessWidget {
           leading: Container(
             width: 42,
             height: 42,
-            decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(13)),
+            decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(13)),
             child: const Icon(Icons.memory_rounded, color: Colors.white, size: 22),
           ),
           title: const Text('Engines', style: TextStyle(fontWeight: FontWeight.w800)),

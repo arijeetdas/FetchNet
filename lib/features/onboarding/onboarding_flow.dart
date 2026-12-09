@@ -173,8 +173,8 @@ class _TopBar extends StatelessWidget {
                               FractionallySizedBox(
                                 alignment: Alignment.centerLeft,
                                 widthFactor: i == 0 ? 1 : progress,
-                                child: const DecoratedBox(
-                                  decoration: BoxDecoration(gradient: AppColors.brandGradient),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(gradient: context.brand.gradient),
                                 ),
                               ),
                             ],
@@ -355,7 +355,7 @@ class _WelcomePageState extends State<_WelcomePage> with TickerProviderStateMixi
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 gradient: RadialGradient(
-                                  colors: [AppColors.violetBright.withValues(alpha: 0.35), Colors.transparent],
+                                  colors: [context.brand.bright.withValues(alpha: 0.35), Colors.transparent],
                                 ),
                               ),
                             ),
@@ -502,11 +502,11 @@ class _FeatureCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  gradient: AppColors.brandGradient,
+                  gradient: context.brand.gradient,
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.violetBright.withValues(alpha: 0.3),
+                      color: context.brand.bright.withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -579,11 +579,11 @@ class _DisclaimerPageState extends State<_DisclaimerPage> {
                       width: 56,
                       height: 56,
                       decoration: ShapeDecoration(
-                        gradient: const LinearGradient(colors: [AppColors.violet, AppColors.orchid]),
+                        gradient: LinearGradient(colors: [context.brand.base, context.brand.hot]),
                         shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(18)),
                         shadows: [
                           BoxShadow(
-                            color: AppColors.violetBright.withValues(alpha: 0.35),
+                            color: context.brand.bright.withValues(alpha: 0.35),
                             blurRadius: 16,
                             offset: const Offset(0, 6),
                           ),
@@ -629,7 +629,7 @@ class _DisclaimerPageState extends State<_DisclaimerPage> {
                   curve: Curves.easeOut,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
-                    gradient: widget.agreed ? AppColors.brandGradient : null,
+                    gradient: widget.agreed ? context.brand.gradient : null,
                     color: widget.agreed ? null : scheme.outlineVariant.withValues(alpha: 0.5),
                   ),
                   padding: const EdgeInsets.all(1.6),

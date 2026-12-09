@@ -746,11 +746,11 @@ class _SeekBarState extends State<_SeekBar> {
                         trackHeight: _drag == null ? 3 : 5,
                         thumbShape: RoundSliderThumbShape(enabledThumbRadius: _drag == null ? 7 : 9),
                         overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                        activeTrackColor: AppColors.lilac,
+                        activeTrackColor: context.brand.soft,
                         secondaryActiveTrackColor: Colors.white54,
                         inactiveTrackColor: Colors.white24,
                         thumbColor: Colors.white,
-                        overlayColor: AppColors.lilac.withValues(alpha: 0.25),
+                        overlayColor: context.brand.soft.withValues(alpha: 0.25),
                         trackShape: const RoundedRectSliderTrackShape(),
                       ),
                       child: Slider(

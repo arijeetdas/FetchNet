@@ -34,9 +34,9 @@ class FetchService {
   /// thousands of videos, read page by page ("Load more").
   static const playlistPageSize = 10;
 
-  /// Fetches anonymously first. When that fails and the browser holds a
-  /// sign-in for the site, tries once more with its cookies (age-restricted,
-  /// private or bot-checked media).
+  /// Fetches anonymously first. When that fails for want of a sign-in and
+  /// the browser holds one for the site, tries once more with its cookies
+  /// (age-restricted, private or bot-checked media).
   ///
   /// A playlist or channel lists [playlistPageSize] entries, from entry
   /// [playlistStart] (1-based).
@@ -46,7 +46,9 @@ class FetchService {
       return await _fetchOnce(url, requestArgs, playlistStart);
     } on FetchException catch (e) {
       final provider = cookieArgs;
-      if (e.cancelled || provider == null || requestArgs.contains('--cookies') || !_worthRetrying(e.message)) rethrow;
+      if (e.cancelled || provider == null || requestArgs.contains('--cookies') || !cookiesMayHelp(e.message, url)) {
+        rethrow;
+      }
       final extra = await provider(url);
       if (generation != _generation) throw FetchException('Cancelled', cancelled: true);
       if (extra.isEmpty) rethrow;
@@ -54,13 +56,20 @@ class FetchService {
     }
   }
 
-  static bool _worthRetrying(String message) {
+  /// Whether a failed lookup could work with the user's sign-in. Anything
+  /// else fails as it is: a second whole lookup (a second YouTube check,
+  /// slow on a phone) would only double the wait for the same error.
+  static bool cookiesMayHelp(String message, String url) {
     final m = message.toLowerCase();
-    return !(m.contains('unsupported url') ||
-        m.contains('getaddrinfo') ||
-        m.contains('timed out') ||
-        m.contains('network is unreachable') ||
-        m.contains('is not a valid url'));
+    if (isSignInError(m) || m.contains('private') || m.contains('members')) return true;
+    // Other sites often answer a missing sign-in with a refusal. YouTube's
+    // refusals are passing hiccups that a sign-in doesn't change.
+    if (isYouTubeLink(url)) return false;
+    return m.contains('401') ||
+        m.contains('403') ||
+        m.contains('forbidden') ||
+        m.contains('rate-limit') ||
+        m.contains('rate limit');
   }
 
   Future<MediaInfo> _fetchOnce(String url, List<String> requestArgs, int playlistStart) async {

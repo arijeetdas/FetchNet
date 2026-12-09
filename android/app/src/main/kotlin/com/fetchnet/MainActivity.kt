@@ -625,7 +625,30 @@ class MainActivity : FlutterActivity() {
         if (engineReady) return
         YoutubeDL.getInstance().init(applicationContext)
         FFmpeg.getInstance().init(applicationContext)
+        pruneYtDlpCache()
         engineReady = true
+    }
+
+    /** yt-dlp's cache: YouTube's player scripts and what it worked out from them. */
+    private fun ytDlpCache(): File = File(filesDir, "yt-dlp-cache").apply { mkdirs() }
+
+    /**
+     * Keeps the cache from growing for ever (YouTube changes its player script
+     * every few days, and each one is cached): files unused for two weeks go.
+     * The old cache folder (in Android's cache) goes too.
+     */
+    private fun pruneYtDlpCache() {
+        try {
+            File(cacheDir, "yt-dlp").deleteRecursively()
+            val root = ytDlpCache()
+            val cutoff = System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000
+            root.walkBottomUp().forEach { f ->
+                if (f.isFile && f.lastModified() < cutoff) f.delete()
+                if (f.isDirectory && f != root && f.list().isNullOrEmpty()) f.delete()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't prune yt-dlp's cache", e)
+        }
     }
 
     /**
@@ -645,11 +668,12 @@ class MainActivity : FlutterActivity() {
             val request = YoutubeDLRequest(emptyList<String>())
             // youtubedl-android passes --no-cache-dir unless it gets a cache
             // dir. Without one, every run re-downloads YouTube's player script
-            // and re-solves its JS challenge in QuickJS: the slowest part of a
-            // lookup on a phone. (Options go before our args, ahead of "--".)
+            // and redoes work for its JS challenge in QuickJS: the slowest part
+            // of a lookup on a phone. The cache lives in the app's own files
+            // (Android empties its cache folder when storage runs low), pruned
+            // in ensureEngine(). (Options go before our args, ahead of "--".)
             if ("--cache-dir" !in args && "--no-cache-dir" !in args) {
-                val cache = File(cacheDir, "yt-dlp").apply { mkdirs() }
-                request.addOption("--cache-dir", cache.absolutePath)
+                request.addOption("--cache-dir", ytDlpCache().absolutePath)
             }
             request.addCommands(args)
             val response = YoutubeDL.getInstance().execute(request, id.ifEmpty { null }, redirectErrorStream) { _, _, line ->

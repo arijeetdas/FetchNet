@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_services.dart';
 import '../../core/platform/device_environment.dart';
+import '../../core/user_themes/user_theme.dart';
 import '../../engine/engine.dart';
 import '../../services/sites_service.dart';
 import '../../widgets/app_dialog.dart';
@@ -25,6 +26,7 @@ import 'extra_settings_section.dart';
 import 'info_dialogs.dart';
 import 'save_location_card.dart';
 import 'settings_widgets.dart';
+import 'themes_screen.dart';
 
 const fetchNetRepo = 'https://git-fetchnet.arijeet.in';
 
@@ -75,33 +77,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           const _CardHeader(icon: Icons.palette_rounded, title: 'Theme', subtitle: 'Follow your device, or pick light or dark.'),
           const SizedBox(height: 14),
-          ValueListenableBuilder<ThemeMode>(
-            valueListenable: services.themeMode,
-            builder: (context, mode, _) => IntrinsicHeight(
-              child: Row(
+          // During an occasion its theme is on, always dark: light / dark
+          // and Themes can't be changed until it's over (the user's choices
+          // are kept as they are, and come back then).
+          ListenableBuilder(
+            listenable: Listenable.merge([services.themeMode, services.userTheme, services.occasion]),
+            builder: (context, _) {
+              final occasion = services.occasion.value;
+              final locked = occasion != null;
+              final mode = services.themeMode.value;
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (i, (m, label, hint)) in const [
-                    (ThemeMode.system, 'System', 'Like your device'),
-                    (ThemeMode.light, 'Light', 'Bright and clear'),
-                    (ThemeMode.dark, 'Dark', 'Easy on the eyes'),
-                  ].indexed) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    Expanded(
-                      child: ChoiceTile(
-                        selected: mode == m,
-                        onTap: () => services.setThemeMode(m),
-                        preview: _ThemePreview(mode: m),
-                        title: label,
-                        subtitle: hint,
+                  if (locked) ...[
+                    OccasionThemeNotice(day: occasion, endsOn: services.occasion.endsOn),
+                    const SizedBox(height: 12),
+                  ],
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 200),
+                    opacity: locked ? 0.45 : 1,
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (i, (m, label, hint)) in const [
+                            (ThemeMode.system, 'System', 'Like your device'),
+                            (ThemeMode.light, 'Light', 'Bright and clear'),
+                            (ThemeMode.dark, 'Dark', 'Easy on the eyes'),
+                          ].indexed) ...[
+                            if (i > 0) const SizedBox(width: 10),
+                            Expanded(
+                              child: ChoiceTile(
+                                selected: mode == m,
+                                onTap: locked ? null : () => services.setThemeMode(m),
+                                preview: _ThemePreview(mode: m),
+                                title: label,
+                                subtitle: hint,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 12),
+                  _ThemesRow(
+                    theme: services.userTheme.value,
+                    onTap: locked
+                        ? null
+                        : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ThemesScreen())),
+                  ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
           ValueListenableBuilder<bool>(
             valueListenable: services.showAnimations,
             builder: (context, on, _) => ToggleRow(
@@ -459,6 +489,67 @@ class _GlassTuningControls extends StatelessWidget {
   }
 }
 
+/// Theme → Themes: the user's theme, opening the list of themes. Disabled
+/// ([onTap] null) while an occasion's theme is on.
+class _ThemesRow extends StatelessWidget {
+  const _ThemesRow({required this.theme, required this.onTap});
+
+  final UserTheme theme;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final scheme = t.colorScheme;
+    final enabled = onTap != null;
+    // The swatch shows the chosen theme's own gradient, whatever is worn now.
+    final look = theme.look;
+    final swatch = look == null ? AppColors.brandGradient : BrandPalette.look(look, t.brightness).gradient;
+    return Material(
+      color: scheme.surfaceContainerHigh.withValues(alpha: 0.6),
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          child: Row(
+            children: [
+              Icon(Icons.style_rounded, size: 20, color: enabled ? scheme.primary : scheme.outline),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Themes',
+                      style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800, color: enabled ? null : scheme.outline),
+                    ),
+                    Text(
+                      '${theme.label} · ${theme.description}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 34,
+                height: 22,
+                decoration: BoxDecoration(gradient: swatch, borderRadius: BorderRadius.circular(8)),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, color: enabled ? scheme.onSurfaceVariant : scheme.outline),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A card's title row: a gradient icon, a title and what it's about.
 class _CardHeader extends StatelessWidget {
   const _CardHeader({required this.icon, required this.title, required this.subtitle});
@@ -554,7 +645,7 @@ class _ThemePreview extends StatelessWidget {
               Container(
                 width: 18,
                 height: 18,
-                decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(5)),
+                decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(5)),
               ),
               const SizedBox(height: 6),
               Expanded(
@@ -574,7 +665,7 @@ class _ThemePreview extends StatelessWidget {
                       const Spacer(),
                       Container(
                         height: 8,
-                        decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(4)),
+                        decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(4)),
                       ),
                     ],
                   ),

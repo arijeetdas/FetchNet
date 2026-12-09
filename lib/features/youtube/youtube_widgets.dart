@@ -25,8 +25,8 @@ class YtThumbnail extends StatelessWidget {
             Image.network(
               video.thumbnail,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const DecoratedBox(
-                decoration: BoxDecoration(gradient: AppColors.brandGradient),
+              errorBuilder: (_, _, _) => DecoratedBox(
+                decoration: BoxDecoration(gradient: context.brand.gradient),
                 child: Icon(Icons.play_circle_outline_rounded, color: Colors.white70, size: 40),
               ),
               frameBuilder: (context, child, frame, sync) => AnimatedOpacity(
@@ -249,7 +249,7 @@ class YtShortsShelf extends StatelessWidget {
             children: [
               ShaderMask(
                 blendMode: BlendMode.srcIn,
-                shaderCallback: (b) => AppColors.brandGradient.createShader(Offset.zero & b.size),
+                shaderCallback: (b) => context.brand.gradient.createShader(Offset.zero & b.size),
                 child: const Icon(Icons.bolt_rounded),
               ),
               const SizedBox(width: 6),

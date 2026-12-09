@@ -256,7 +256,7 @@ class GoogleAvatar extends StatelessWidget {
       width: size,
       height: size,
       padding: const EdgeInsets.all(2),
-      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: AppColors.brandGradient),
+      decoration: BoxDecoration(shape: BoxShape.circle, gradient: context.brand.gradient),
       child: CircleAvatar(
         backgroundColor: scheme.primaryContainer,
         foregroundImage: url == null ? null : NetworkImage(url),

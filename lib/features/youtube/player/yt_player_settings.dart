@@ -196,7 +196,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
-                          gradient: AppColors.brandGradient,
+                          gradient: context.brand.gradient,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(

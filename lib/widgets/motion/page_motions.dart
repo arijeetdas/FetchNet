@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme.dart';
 import 'motion_core.dart';
 
 /// Which page a glyph belongs to.
@@ -50,7 +51,7 @@ void _framed(
   void Function(Canvas c, Rect box, RRect tile, double? t) glyph, {
   double ringScale = 1,
 }) {
-  final colors = MotionColors(s.dark);
+  final colors = MotionColors(s.brand);
   final k = size.width / 136;
   final t = s.still ? null : s.t;
   paintGlow(c, size, colors, t);
@@ -126,15 +127,16 @@ class PageGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final brand = context.brand;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: tileGradient,
+        gradient: brand.tile,
         borderRadius: BorderRadius.circular(size * 0.28),
         boxShadow: [
           BoxShadow(
-            color: MotionColors(dark).brand.withValues(alpha: dark ? 0.45 : 0.3),
+            color: MotionColors(brand).brand.withValues(alpha: dark ? 0.45 : 0.3),
             blurRadius: size * 0.36,
             offset: Offset(0, size * 0.12),
           ),

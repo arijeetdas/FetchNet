@@ -663,7 +663,7 @@ class _SectionTitle extends StatelessWidget {
         children: [
           ShaderMask(
             blendMode: BlendMode.srcIn,
-            shaderCallback: (b) => AppColors.brandGradient.createShader(Offset.zero & b.size),
+            shaderCallback: (b) => context.brand.gradient.createShader(Offset.zero & b.size),
             child: Icon(icon, size: 26),
           ),
           const SizedBox(width: 8),

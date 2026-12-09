@@ -95,7 +95,7 @@ class _LetterTile extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(size * 0.26)),
+      decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(size * 0.26)),
       child: Text(
         letter,
         style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: size * 0.46),

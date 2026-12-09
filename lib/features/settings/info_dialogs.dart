@@ -58,7 +58,7 @@ class _InfoDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DecoratedBox(
-              decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+              decoration: BoxDecoration(gradient: context.brand.gradient),
               child: Stack(
                 children: [
                   const Positioned(right: -36, top: -44, child: _Ring(size: 140, opacity: 0.16)),
@@ -295,7 +295,7 @@ class _EngineCard extends StatelessWidget {
           Container(
             width: 34,
             height: 34,
-            decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(11)),
+            decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(11)),
             child: Icon(icon, size: 18, color: Colors.white),
           ),
           const SizedBox(height: 10),

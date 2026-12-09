@@ -213,7 +213,7 @@ class _MiniProgress extends StatelessWidget {
             child: FractionallySizedBox(
               widthFactor: v,
               heightFactor: 1,
-              child: const DecoratedBox(decoration: BoxDecoration(gradient: AppColors.brandGradient)),
+              child: DecoratedBox(decoration: BoxDecoration(gradient: context.brand.gradient)),
             ),
           ),
         );
@@ -269,7 +269,7 @@ class YtSubscribeButton extends StatelessWidget {
             )
           : DecoratedBox(
               key: const ValueKey('off'),
-              decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(999)),
+              decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(999)),
               child: FilledButton(
                 onPressed: onPressed,
                 style: style.copyWith(

@@ -222,12 +222,12 @@ class _LinkDockState extends State<LinkDock> with SingleTickerProviderStateMixin
                 gradient: lit
                     ? SweepGradient(
                         transform: GradientRotation(_spin.value * 2 * math.pi),
-                        colors: const [
-                          AppColors.violet,
-                          AppColors.orchid,
-                          AppColors.lilac,
-                          AppColors.violetBright,
-                          AppColors.violet,
+                        colors: [
+                          context.brand.base,
+                          context.brand.hot,
+                          context.brand.soft,
+                          context.brand.bright,
+                          context.brand.base,
                         ],
                       )
                     : null,
@@ -304,7 +304,7 @@ class _DetectedLink extends StatelessWidget {
             Container(
               width: 28,
               height: 28,
-              decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(8)),
               child: const Icon(Icons.public_rounded, size: 17, color: Colors.white),
             ),
           const SizedBox(width: 10),

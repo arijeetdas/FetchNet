@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/theme.dart';
+import 'scenes/live_scene.dart';
 import 'loaders.dart';
 
-export '../core/theme.dart' show AppColors;
+export '../core/theme.dart' show AppColors, BrandPalette, BrandOf;
 export 'loaders.dart';
 
 /// The in-app FetchNet icon: a rounded-square "app tile" with the glyph from
@@ -21,11 +22,12 @@ class FetchNetLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final brand = context.brand;
     final radius = size * 0.27;
     final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(radius),
       side: BorderSide(
-        color: dark ? Colors.white.withValues(alpha: 0.18) : AppColors.violet.withValues(alpha: 0.10),
+        color: dark ? Colors.white.withValues(alpha: 0.18) : brand.base.withValues(alpha: 0.10),
         width: math.max(0.6, size / 96),
       ),
     );
@@ -48,7 +50,7 @@ class FetchNetLogo extends StatelessWidget {
             shadows: glow
                 ? [
                     BoxShadow(
-                      color: AppColors.violetBright.withValues(alpha: dark ? 0.45 : 0.28),
+                      color: brand.bright.withValues(alpha: dark ? 0.45 : 0.28),
                       blurRadius: size * 0.42,
                       offset: Offset(0, size * 0.12),
                     ),
@@ -86,10 +88,10 @@ class FetchNetLogo extends StatelessWidget {
                   padding: EdgeInsets.all(size * 0.19),
                   child: ShaderMask(
                     blendMode: BlendMode.srcIn,
-                    shaderCallback: (bounds) => const LinearGradient(
+                    shaderCallback: (bounds) => LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFF6A1BFF), Color(0xFF4E01FA), Color(0xFF7A1FE8)],
+                      colors: brand.glyph,
                     ).createShader(Offset.zero & bounds.size),
                     child: SvgPicture.asset('assets/app_icon/glyph.svg', fit: BoxFit.contain),
                   ),
@@ -113,9 +115,10 @@ class GradientText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final gradient = context.brand.wordmark;
     return ShaderMask(
       blendMode: BlendMode.srcIn,
-      shaderCallback: (bounds) => AppColors.brandGradient.createShader(Offset.zero & bounds.size),
+      shaderCallback: (bounds) => gradient.createShader(Offset.zero & bounds.size),
       // Padding keeps glyph overhang (tight letter-spacing) inside the shader.
       child: Padding(
         padding: const EdgeInsets.only(right: 6),
@@ -147,17 +150,18 @@ class GradientButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !loading;
+    final brand = context.brand;
     final child = AnimatedOpacity(
       duration: const Duration(milliseconds: 200),
       opacity: enabled || loading ? 1 : 0.45,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: AppColors.brandGradient,
+          gradient: brand.gradient,
           borderRadius: BorderRadius.circular(18),
           boxShadow: enabled
               ? [
                   BoxShadow(
-                    color: AppColors.violetBright.withValues(alpha: 0.32),
+                    color: brand.bright.withValues(alpha: 0.32),
                     blurRadius: 18,
                     offset: const Offset(0, 8),
                   ),
@@ -203,12 +207,26 @@ class GradientButton extends StatelessWidget {
 
 /// Soft violet background with glowing colour blobs. With [animate] the
 /// blobs drift slowly (used on onboarding).
+///
+/// On an occasion's day (see `OccasionService`) it is that occasion's live
+/// wallpaper instead, with its overlay over [child]: it carries on across
+/// screens without starting over (see [LiveSceneLayer]).
 class AuroraBackground extends StatefulWidget {
-  const AuroraBackground({super.key, required this.child, this.intensity = 1, this.animate = false});
+  const AuroraBackground({
+    super.key,
+    required this.child,
+    this.intensity = 1,
+    this.animate = false,
+    this.festiveOnly = false,
+  });
 
   final Widget child;
   final double intensity;
   final bool animate;
+
+  /// Only an occasion's wallpaper: on an ordinary day, just [child] (pages
+  /// that have no aurora of their own, on wide screens).
+  final bool festiveOnly;
 
   @override
   State<AuroraBackground> createState() => _AuroraBackgroundState();
@@ -246,8 +264,9 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    final dark = brightness == Brightness.dark;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final brand = context.brand;
+    final scene = brand.scene;
     final i = widget.intensity;
     Widget blobs(double t) {
       final a = t * 2 * math.pi;
@@ -256,37 +275,48 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
           Positioned(
             top: -140 + math.sin(a) * 30,
             right: -110 + math.cos(a) * 40,
-            child: _Blob(color: AppColors.purple.withValues(alpha: (dark ? 0.42 : 0.26) * i), size: 420),
+            child: _Blob(color: brand.blobs[0].withValues(alpha: (dark ? 0.42 : 0.26) * i), size: 420),
           ),
           Positioned(
             bottom: -170 + math.cos(a) * 36,
             left: -130 + math.sin(a) * 44,
-            child: _Blob(color: AppColors.violetBright.withValues(alpha: (dark ? 0.38 : 0.22) * i), size: 460),
+            child: _Blob(color: brand.blobs[1].withValues(alpha: (dark ? 0.38 : 0.22) * i), size: 460),
           ),
           if (widget.animate)
             Positioned(
               top: 180 + math.sin(a + 1.4) * 60,
               left: -60 + math.cos(a + 0.8) * 70,
-              child: _Blob(color: AppColors.orchid.withValues(alpha: (dark ? 0.20 : 0.12) * i), size: 300),
+              child: _Blob(color: brand.blobs[2].withValues(alpha: (dark ? 0.20 : 0.12) * i), size: 300),
             ),
         ],
       );
     }
 
+    // The same three children whatever the day, so a change of occasion
+    // at midnight never rebuilds the page from scratch.
+    final Widget background;
+    if (scene != null) {
+      background = LiveSceneLayer(scene: scene, front: false, intensity: i);
+    } else if (widget.festiveOnly) {
+      background = const SizedBox.shrink();
+    } else {
+      background = IgnorePointer(
+        child: RepaintBoundary(
+          child: _drift == null
+              ? blobs(0)
+              : AnimatedBuilder(animation: _drift!, builder: (context, _) => blobs(_drift!.value)),
+        ),
+      );
+    }
     return DecoratedBox(
-      decoration: BoxDecoration(gradient: AppColors.softGradient(brightness)),
+      decoration: widget.festiveOnly && scene == null ? const BoxDecoration() : BoxDecoration(gradient: brand.wash),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: _drift == null
-                    ? blobs(0)
-                    : AnimatedBuilder(animation: _drift!, builder: (context, _) => blobs(_drift!.value)),
-              ),
-            ),
-          ),
+          Positioned.fill(child: background),
           Positioned.fill(child: widget.child),
+          Positioned.fill(
+            child: scene == null ? const SizedBox.shrink() : LiveSceneLayer(scene: scene, front: true),
+          ),
         ],
       ),
     );

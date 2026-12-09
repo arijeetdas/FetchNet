@@ -7,8 +7,10 @@ val keystoreProperties = Properties().apply {
 }
 
 plugins {
+    // Kotlin is built into the Android Gradle Plugin (AGP 9+): no Kotlin
+    // Gradle Plugin here.
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // The Flutter Gradle Plugin must be applied after the Android Gradle Plugin.
     id("dev.flutter.flutter-gradle-plugin")
 }
 

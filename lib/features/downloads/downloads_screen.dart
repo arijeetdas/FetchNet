@@ -383,7 +383,7 @@ class _RoundButton extends StatelessWidget {
           shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
           child: Ink(
-            decoration: primary ? const BoxDecoration(gradient: AppColors.brandGradient, shape: BoxShape.circle) : null,
+            decoration: primary ? BoxDecoration(gradient: context.brand.gradient, shape: BoxShape.circle) : null,
             child: InkWell(
               onTap: onPressed,
               child: SizedBox(

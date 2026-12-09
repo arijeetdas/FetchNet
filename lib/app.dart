@@ -25,15 +25,18 @@ class FetchNetApp extends StatelessWidget {
           child: GlassKit.wrap(
             on: services.liquidGlass.value,
             tuning: services.glassTuning.value,
-            ValueListenableBuilder<ThemeMode>(
-              valueListenable: services.themeMode,
-              builder: (context, mode, _) => MaterialApp(
+            // The theme being worn: an occasion's on its days (always
+            // dark), else the user's (see AppServices.activeLook). The app
+            // fades from one to the other.
+            ListenableBuilder(
+              listenable: Listenable.merge([services.themeMode, services.userTheme, services.occasion]),
+              builder: (context, _) => MaterialApp(
                 title: 'FetchNet',
                 navigatorKey: services.navigatorKey,
                 debugShowCheckedModeBanner: false,
-                themeMode: mode,
-                theme: AppTheme.light(),
-                darkTheme: AppTheme.dark(),
+                themeMode: services.activeThemeMode,
+                theme: AppTheme.light(services.activeLook),
+                darkTheme: AppTheme.dark(services.activeLook),
                 home: const _StartGate(),
               ),
             ),

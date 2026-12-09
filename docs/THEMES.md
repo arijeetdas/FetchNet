@@ -1,0 +1,105 @@
+# FetchNet themes
+
+FetchNet has **two kinds of theme**. They are built the same way but live apart in the code, follow different rules, and must not be mixed up.
+
+| | Occasion themes | User themes |
+|---|---|---|
+| What | Christmas, Durga Puja, Valentine's Week… | Summer, Rainy, Galaxy… |
+| Who picks it | The calendar (by date) | The user (Settings → Theme → Themes) |
+| Priority | **First**: always wins on its days | Second: worn whenever no occasion is on |
+| Light / dark | **Dark only** | Made for **light and dark** |
+| Can be turned off | No | It is a choice (default: FetchNet) |
+| Code | `lib/core/occasions/` | `lib/core/user_themes/` |
+| Scenes | `lib/widgets/scenes/occasion_scenes.dart` | `lib/widgets/scenes/theme_scenes.dart` |
+
+**Keep this file up to date.** Add, rename or change a theme and update its row here. `test/occasions_test.dart` fails if any `Occasion`, `OccasionLook` or `UserTheme` is missing from this file.
+
+## How the app picks its theme
+
+1. **An occasion is on today** (`OccasionService`): its look is worn, **always in dark**. In Settings the System / Light / Dark tiles, the Themes row and every theme on the Themes page are disabled. A note says when the user's own theme comes back.
+2. **Otherwise** the user's theme (`AppServices.userTheme`, saved as `settings.user_theme`) is worn, in the user's System / Light / Dark choice.
+3. **The default** user theme is `fetchnet`: FetchNet's own violet, with no live wallpaper.
+
+An occasion never changes the user's saved theme or light / dark choice. It only overrides them while it lasts (`AppServices.activeLook`, `AppServices.activeThemeMode`). When it ends, the app goes back exactly to what the user had.
+
+## What a theme is made of
+
+Both kinds are a `Look` (`lib/core/looks/look.dart`):
+
+- **Colours** (`BrandSpec`): a four-stop gradient for buttons and highlights, with white text on it, so every stop keeps a contrast of 3:1 or more (tested). It also sets the scheme's primary and secondary for light and dark, and the hue and saturation that tint the page and card surfaces. Surfaces keep FetchNet's lightness, so text reads the same.
+- **Scene**: a live wallpaper behind the page, ground scenery along the bottom, and an overlay over the page that ignores taps. The scene is an `OccasionScene` or a `ThemeScene`. It is drawn with the shared kit in `lib/widgets/scenes/scene_layers.dart` and `nature_layers.dart`.
+  - **Continuous**: every particle's position is worked out from the app's single clock (`MotionClock`), so a scene never restarts when the user changes screens, and it loops with no seam.
+  - **Animations setting**: Settings → Show animations off, or the system's reduce-motion setting, holds every scene still. The colours stay.
+
+## Occasion themes (top priority, dark only)
+
+Moving dates (Durga Puja, Kali Puja and Diwali) are worked out from the Moon and Sun for Kolkata (`lib/core/occasions/panchang.dart`), so they need no table and no app update. `fetchnet.arijeet.in/occasions.json` can correct a date or turn a day or an occasion off (`OccasionOverrides`). The text works out its own year and anniversary count.
+
+If a festival falls on a fixed-date occasion, the festival wins (for example, Diwali on 14 November).
+
+| Occasion | When | Look | Colours | Wallpaper and overlay | Greeting |
+|---|---|---|---|---|---|
+| `newYear` | 31 Dec – 1 Jan | `newYear` | Gold on midnight blue | Starry sky, fireworks, falling glitter | "New Year's Eve · Counting down to {year}", "Happy New Year {year}" |
+| `republicDay` | 26 Jan | `republicDay` | Ashoka navy, saffron and green accents | Waving tricolour ribbons, turning Ashoka Chakra, petal shower | "India's {n}th Republic Day" |
+| `valentinesWeek` | 7 Feb | `valentineRose` | Rose red | Big roses, falling rose petals | "Happy Rose Day · Day 1 of Valentine's Week" |
+| | 8 Feb | `valentinePropose` | Pink and gold | Rings with diamonds, sparkles, rising hearts | "Happy Propose Day" |
+| | 9 Feb | `valentineChocolate` | Chocolate and rose | Chocolate dripping from the top, falling chocolates and hearts | "Happy Chocolate Day" |
+| | 10 Feb | `valentineTeddy` | Caramel and pink | Floating teddy bears, rising hearts | "Happy Teddy Day" |
+| | 11 Feb | `valentinePromise` | Blue and pink | Heart lanterns rising into a starry sky | "Happy Promise Day" |
+| | 12 Feb | `valentineHug` | Coral | Pairs of hearts hugging | "Happy Hug Day" |
+| | 13 Feb | `valentineKiss` | Hot pink | Heart bubbles, small hearts | "Happy Kiss Day" |
+| | 14 Feb | `valentine` | Deep red | A beating heart, rising hearts, sparkles | "Happy Valentine's Day" |
+| `womensDay` | 8 Mar | `womensDay` | Magenta and purple | Blossoms, falling petals | "Happy Women's Day" |
+| `independenceDay` | 15 Aug | `independenceDay` | Saffron and green | Kites in the sky, Ashoka Chakra, tricolour confetti | "India's {n}th Independence Day" |
+| `childrensDay` | 14 Nov | `childrensDay` | Rainbow | Balloons rising, confetti | "Chacha Nehru's {n}th birth anniversary" |
+| `mensDay` | 19 Nov | `mensDay` | Teal and blue | Bokeh, a slow constellation, rising light | "Happy International Men's Day" |
+| `christmas` | 24–25 Dec | `christmas` | Red on pine green | Fairy lights along the top, snow banks, snowfall | "Christmas Eve", "Merry Christmas" |
+| `durgaPuja` | Mahalaya and Devi Paksha | `mahalaya` | Pre-dawn indigo to saffron | Stars, dawn glow, kash grass, falling shiuli | "Shubho Mahalaya", "Maha Shashthi in {n} days" |
+| | Shashthi – Navami | `durgaPuja` | Red and gold | Dhunuchi smoke, kash grass, shiuli and marigold petals | "Shubho Maha {tithi}" (the tithi at sunrise) |
+| | Bijoya Dashami | `bijoya` | Sindoor red | Clouds of sindoor, sindoor dust, kash grass, shiuli | "Shubho Bijoya · Happy Dussehra" |
+| `diwali` | The day before | `lamps` | Amber | A row of fourteen diyas, embers | "Bhoot Chaturdashi" / "Choti Diwali" |
+| | Kali Puja (if it's a different day from Diwali) | `kaliPuja` | Night indigo and crimson | Fireworks, diyas, falling hibiscus (joba), embers | "Shubho Kali Puja" |
+| | Diwali (and Kali Puja, if it's the same day) | `diwali` | Gold and orange | Hanging lanterns, fireworks, diyas, golden sparks | "Happy Diwali · Shubho Deepavali" |
+
+## User themes (second priority, light and dark)
+
+Picked in Settings → Theme → Themes. The page shows a live preview of each theme, in light or dark as picked under Theme (System follows the device).
+
+Each theme has a signature of its own, so no two look alike. User themes are worn all day, so scenes stay light: a few dozen shapes a frame, and costly patterns (frost) are drawn once and reused.
+
+| Theme | Colours | Wallpaper and overlay |
+|---|---|---|
+| `fetchnet` (default) | FetchNet violet | FetchNet's aurora (no live scene) |
+| `summer` | Orange, amber and pink, sky-blue accent | The sun with turning rays, drifting clouds, rising pollen |
+| `winter` | Icy blue | Frost ferns growing in from the corners with a glint running over them, icicles along the top (dripping), drifting mist. No falling snow (that's Snowfall) |
+| `autumn` | Rust, orange and gold | A maple branch letting go of its leaves, leaves tumbling in the wind, a pile of fallen leaves along the bottom |
+| `spring` | Fresh green and pink | A cherry branch in blossom, petals on the breeze, butterflies |
+| `rainy` | Slate and teal | A grey sky, light rain, raindrops on the glass that run down and leave trails, ripples below |
+| `snowfall` | Blue and periwinkle | Snow coming down thick in layers (near flakes soft and big), snow-laden pines, snow banks |
+| `thunderstorm` | Storm indigo, electric yellow accent | Heavy clouds, lightning strikes and flashes, driving slanting rain |
+| `avalanche` | Glacier blue and slate | A snow-capped peak against a distant range. Every 10 s a powder cloud breaks from the peak and races down its slope, throwing spray, then settles. Wind-blown snow |
+| `volcano` | Lava red and orange | A volcano with a glowing crater, lava runs and a smoke plume, rising embers, falling ash |
+| `desert` | Sand and terracotta, oasis-teal accent | A hazy sun, dunes and a cactus, a camel caravan crossing, blowing sand |
+| `forest` | Pine green and lime | Light through the trees, rows of pines, fireflies, falling leaves |
+| `ocean` | Deep sea blue and teal | Under the sea: the surface shimmering above, sunbeams, fish swimming by, swaying seaweed, rising bubbles |
+| `sunset` | Pink and orange | The sun going down, pink clouds, birds flying home |
+| `galaxy` | Space indigo, magenta and cyan | A ringed planet, nebulae, a sky full of stars, shooting stars |
+| `aurora` | Emerald, teal and violet | Northern lights rippling over a dark ridge, stars, drifting sparkles |
+
+## Adding or changing a theme
+
+**An occasion theme** (dark only, by date):
+
+1. Add the `Occasion` and its rule in `lib/core/occasions/occasions.dart`. A fixed date goes in `_fixed`. A moving one needs a calculation or a remote date.
+2. Add its `OccasionLook` (colours) and `OccasionScene` in `lib/core/occasions/occasion_look.dart`.
+3. Draw the scene in `lib/widgets/scenes/occasion_scenes.dart`. Design it for **dark** only.
+4. Give it an icon in `lib/widgets/scenes/occasion_greeting.dart`.
+5. Add rows to this file. Test with `flutter run --dart-define=FETCHNET_DATE=YYYY-MM-DD`, or `--dart-define=FETCHNET_TOUR=12` to cycle every look. Both work in debug builds only; Ctrl+Alt+→ / ← steps by hand and Ctrl+Alt+0 goes back to today.
+
+**A user theme** (chosen, light and dark):
+
+1. Add the `UserTheme` (label, description, colours) and its `ThemeScene` in `lib/core/user_themes/user_theme.dart`.
+2. Draw the scene in `lib/widgets/scenes/theme_scenes.dart`. **Check it in light and dark**: give particles `lightColors`, and keep the overlay light enough to read through.
+3. Add a row to this file. Look at it on the Themes page in both light and dark.
+
+Never put a user theme's scene in `occasion_scenes.dart`, or an occasion's in `theme_scenes.dart`. The shared drawing kit (`scene_layers.dart`, `nature_layers.dart`) is the only code the two kinds share.

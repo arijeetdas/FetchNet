@@ -572,8 +572,8 @@ class _CoverFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const DecoratedBox(
-      decoration: BoxDecoration(gradient: tileGradient),
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: context.brand.tile),
       child: Center(child: Icon(Icons.play_circle_outline_rounded, color: Colors.white70, size: 56)),
     );
   }
@@ -816,10 +816,10 @@ class _SelectableFrame extends StatelessWidget {
           padding: EdgeInsets.all(selected ? 2 : 1),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            gradient: selected ? AppColors.brandGradient : null,
+            gradient: selected ? context.brand.gradient : null,
             color: selected ? null : scheme.outlineVariant.withValues(alpha: 0.45),
             boxShadow: selected
-                ? [BoxShadow(color: AppColors.violetBright.withValues(alpha: 0.28), blurRadius: 18, offset: const Offset(0, 7))]
+                ? [BoxShadow(color: context.brand.bright.withValues(alpha: 0.28), blurRadius: 18, offset: const Offset(0, 7))]
                 : null,
           ),
           child: Material(
@@ -844,7 +844,7 @@ class _SelectableFrame extends StatelessWidget {
                       child: Container(
                         width: 22,
                         height: 22,
-                        decoration: const BoxDecoration(gradient: AppColors.brandGradient, shape: BoxShape.circle),
+                        decoration: BoxDecoration(gradient: context.brand.gradient, shape: BoxShape.circle),
                         child: const Icon(Icons.check_rounded, size: 15, color: Colors.white),
                       ),
                     ),

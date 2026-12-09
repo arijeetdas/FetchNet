@@ -564,9 +564,9 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                   duration: const Duration(milliseconds: 400),
                   child: cover != null
                       ? Image.memory(cover, key: const ValueKey('cover'), fit: BoxFit.cover, gaplessPlayback: true)
-                      : const DecoratedBox(
+                      : DecoratedBox(
                           key: ValueKey('note'),
-                          decoration: BoxDecoration(gradient: AppColors.brandGradient),
+                          decoration: BoxDecoration(gradient: context.brand.gradient),
                           child: Center(
                             child: FractionallySizedBox(
                               widthFactor: 0.42,
@@ -1010,7 +1010,7 @@ class _ControlsRow extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: c.art ? c.accent : null,
-                  gradient: c.art ? null : AppColors.brandGradient,
+                  gradient: c.art ? null : context.brand.gradient,
                   boxShadow: [BoxShadow(color: c.accent.withValues(alpha: 0.4), blurRadius: 26, offset: const Offset(0, 8))],
                 ),
                 child: InkWell(

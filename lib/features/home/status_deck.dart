@@ -4,7 +4,6 @@ import '../../core/app_services.dart';
 import '../../engine/engine.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/brand.dart';
-import '../../widgets/motion/motion_core.dart';
 import '../settings/engines_screen.dart';
 import '../shell/updater_dialog.dart';
 import 'home_kit.dart';
@@ -284,12 +283,12 @@ class _StatusCardState extends State<_StatusCard> {
       width: 44,
       height: 44,
       decoration: BoxDecoration(
-        gradient: error ? null : tileGradient,
+        gradient: error ? null : context.brand.tile,
         color: error ? scheme.error : null,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: (error ? scheme.error : AppColors.violetBright).withValues(alpha: 0.3),
+            color: (error ? scheme.error : context.brand.bright).withValues(alpha: 0.3),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),

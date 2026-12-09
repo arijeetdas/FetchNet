@@ -131,9 +131,9 @@ class GradientGlyph extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          gradient: AppColors.brandGradient,
+          gradient: context.brand.gradient,
           borderRadius: BorderRadius.circular(size * 0.3),
-          boxShadow: [BoxShadow(color: AppColors.violetBright.withValues(alpha: 0.3), blurRadius: 14, offset: const Offset(0, 5))],
+          boxShadow: [BoxShadow(color: context.brand.bright.withValues(alpha: 0.3), blurRadius: 14, offset: const Offset(0, 5))],
         ),
         child: Icon(icon, color: Colors.white, size: size * 0.52),
       ),
@@ -239,7 +239,7 @@ class ChoiceTile extends StatelessWidget {
                           right: 0,
                           child: Container(
                             padding: const EdgeInsets.all(2),
-                            decoration: const BoxDecoration(gradient: AppColors.brandGradient, shape: BoxShape.circle),
+                            decoration: BoxDecoration(gradient: context.brand.gradient, shape: BoxShape.circle),
                             child: const Icon(Icons.check_rounded, size: 16, color: Colors.white),
                           ),
                         ),

@@ -193,9 +193,49 @@ class DownloadManager extends ChangeNotifier {
       creator: creator,
       lyricsMode: lyrics == null && picked == null ? null : (settings?.lyricsMode ?? SubtitleMode.embed).name,
     );
+    await _keepLookup(task, info);
     _tasks.insert(0, task);
     notifyListeners();
     _pump();
+  }
+
+  /// Saves the lookup's answer for [task] (see [DownloadTask.infoJsonPath]):
+  /// one video with its formats, not a playlist, a live stream or a file
+  /// FetchNet downloads itself.
+  Future<void> _keepLookup(DownloadTask task, MediaInfo info) async {
+    if (info.isPlaylist || info.listedAsPlaylist || info.isLive) return;
+    if (task.option.directUrl != null || task.option.gallery != null) return;
+    if (info.raw['formats'] is! List && info.raw['url'] == null) return;
+    try {
+      final dir = await storage.workDir('parts/${task.id}');
+      final file = File(p.join(dir.path, 'lookup.info.json'));
+      await file.writeAsString(jsonEncode(info.raw));
+      task
+        ..infoJsonPath = file.path
+        ..infoFetchedAt = info.fetchedAt;
+    } catch (_) {
+      // Then the download reads the page, as it always did.
+    }
+  }
+
+  /// What yt-dlp starts from: the lookup's saved answer while its stream
+  /// links are still good (YouTube's last about six hours, other sites'
+  /// often much less), else the page itself.
+  List<String> _source(DownloadTask task) {
+    final path = task.infoJsonPath;
+    final at = task.infoFetchedAt;
+    if (path != null && at != null) {
+      final life = isYouTubeLink(task.url) ? const Duration(hours: 3) : const Duration(minutes: 20);
+      if (DateTime.now().difference(at) < life && File(path).existsSync()) return ['--load-info-json', path];
+    }
+    task.infoJsonPath = null;
+    return ['--', task.url];
+  }
+
+  /// After a failed attempt that started from the saved answer, the next
+  /// one reads the page (its links may have gone stale, or need a sign-in).
+  void _forgetLookupAfter(DownloadTask task, List<String> source, EngineResult result) {
+    if (source.first == '--load-info-json' && !result.ok && !result.cancelled) task.infoJsonPath = null;
   }
 
   // ───── Pause & resume ─────
@@ -875,7 +915,8 @@ class DownloadManager extends ChangeNotifier {
 
     // ───── Where the streams are ─────
     final formatArgs = job.isSnapshot ? videoOnlyFormatArgs(task.option.formatArgs) : task.option.formatArgs;
-    final run = engine.start(task.id, [...formatArgs, ...task.requestArgs, '--no-playlist', '--no-warnings', '-j', '--', task.url]);
+    final source = _source(task);
+    final run = engine.start(task.id, [...formatArgs, ...task.requestArgs, '--no-playlist', '--no-warnings', '-j', ...source]);
     _runs[task.id] = run;
     String? json;
     final sub = run.lines.listen((l) {
@@ -884,6 +925,7 @@ class DownloadManager extends ChangeNotifier {
     final listed = await run.done;
     await sub.cancel();
     _runs.remove(task.id);
+    _forgetLookupAfter(task, source, listed);
     if (stopped()) return _Cut.stopped;
     if (!listed.ok) {
       await _addCookiesIfRefused(task, extractEngineError(listed.stderr.isEmpty ? listed.stdout : listed.stderr));
@@ -1132,6 +1174,7 @@ class DownloadManager extends ChangeNotifier {
   Future<EngineResult> _runYtDlp(DownloadTask task, String dir, Directory temp, List<String> extra) async {
     final rate = settings?.rateArg;
     final snapshot = task.creator?.isSnapshot ?? false;
+    final source = _source(task);
     final args = <String>[
       // A snapshot's whole download needs only the picture.
       ...(task.cutLocally && snapshot ? videoOnlyFormatArgs(task.option.formatArgs) : task.option.formatArgs),
@@ -1153,8 +1196,7 @@ class DownloadManager extends ChangeNotifier {
       '-P', 'home:$dir',
       '-P', 'temp:${temp.path}',
       '-o', '${task.fileBaseName.replaceAll('%', '%%')}.%(ext)s',
-      '--',
-      task.url,
+      ...source,
     ];
 
     final run = engine.start(task.id, args);
@@ -1163,6 +1205,7 @@ class DownloadManager extends ChangeNotifier {
     final result = await run.done;
     await sub.cancel();
     _runs.remove(task.id);
+    _forgetLookupAfter(task, source, result);
     return result;
   }
 

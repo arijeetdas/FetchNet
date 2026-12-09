@@ -68,13 +68,13 @@ class _PlayerBackgroundState extends State<PlayerBackground> with SingleTickerPr
       );
     }
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final soft = AppColors.softGradient(dark ? Brightness.dark : Brightness.light).colors;
+    final soft = context.brand.wash.colors;
     return _BgColors(
       top: soft.first,
       bottom: soft.last,
-      glowA: AppColors.purple.withValues(alpha: dark ? 0.42 : 0.24),
-      glowB: AppColors.violetBright.withValues(alpha: dark ? 0.38 : 0.2),
-      glowC: AppColors.orchid.withValues(alpha: dark ? 0.24 : 0.14),
+      glowA: context.brand.mid.withValues(alpha: dark ? 0.42 : 0.24),
+      glowB: context.brand.bright.withValues(alpha: dark ? 0.38 : 0.2),
+      glowC: context.brand.hot.withValues(alpha: dark ? 0.24 : 0.14),
     );
   }
 

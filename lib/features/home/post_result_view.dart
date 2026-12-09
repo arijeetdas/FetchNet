@@ -415,7 +415,7 @@ class _CoverStack extends StatelessWidget {
           child: ClipRRect(borderRadius: BorderRadius.circular(15.5), child: child),
         );
     final fallback = DecoratedBox(
-      decoration: const BoxDecoration(gradient: tileGradient),
+      decoration: BoxDecoration(gradient: context.brand.tile),
       child: Icon(isPost ? Icons.photo_library_rounded : Icons.collections_bookmark_rounded, color: Colors.white),
     );
     if (covers.isEmpty) return tile(fallback);
@@ -492,7 +492,7 @@ class _FileTile extends StatelessWidget {
           padding: EdgeInsets.all(selected ? 2.5 : 0),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            gradient: selected ? AppColors.brandGradient : null,
+            gradient: selected ? context.brand.gradient : null,
           ),
           child: Material(
             color: scheme.surfaceContainerHighest,
@@ -555,7 +555,7 @@ class _FileTile extends StatelessWidget {
                       height: 24,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: selected ? AppColors.brandGradient : null,
+                        gradient: selected ? context.brand.gradient : null,
                         color: selected ? null : Colors.black26,
                         border: Border.all(color: Colors.white, width: 2),
                       ),

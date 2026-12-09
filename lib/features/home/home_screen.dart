@@ -17,11 +17,13 @@ import '../../services/sites_service.dart';
 import '../../services/web_session.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/brand.dart';
+import '../../widgets/scenes/occasion_greeting.dart';
 import '../../widgets/kind_icon.dart';
 import '../../widgets/motion/living_logo.dart';
 import '../../widgets/motion/motion_core.dart';
 import '../browser/browser_screen.dart';
 import '../shell/home_shell.dart';
+import '../youtube/youtube_download_sheet.dart' show youTubeVideoId;
 import '../youtube/youtube_screen.dart';
 import '../youtube/youtube_settings_screen.dart';
 import 'fetch_progress.dart';
@@ -65,6 +67,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// What each engine is doing while a link is read (the progress card).
   LaneState _ytLane = LaneState.waiting;
   LaneState _galleryLane = LaneState.waiting;
+
+  /// A YouTube video's thumbnail and title, shown while it's read.
+  FetchPreview? _preview;
 
   /// A link found on the clipboard, offered under the link box.
   String? _clipboardOffer;
@@ -176,9 +181,19 @@ class _HomeScreenState extends State<HomeScreen> {
     url ??= _currentUrl();
     if (url == null) return;
     _focus.unfocus();
+    // A new link replaces the one still being read: its yt-dlp (and
+    // gallery-dl) stop now rather than competing with this one for the
+    // phone's CPU (YouTube's check is solved in QuickJS there).
+    if (_phase == _Phase.loading) {
+      _services.fetcher.cancel().ignore();
+      _services.gallery.cancel().ignore();
+    }
     final token = ++_requestToken;
     final gallery = _services.gallery;
     final galleryAllowed = gallery.enabled && !isYouTubeLink(url);
+    // A YouTube video shows its thumbnail at once, and its title as soon as
+    // YouTube says (one quick request), while yt-dlp works out the formats.
+    final videoId = isYouTubeLink(url) ? youTubeVideoId(url) : null;
     setState(() {
       _phase = _Phase.loading;
       _error = null;
@@ -186,7 +201,18 @@ class _HomeScreenState extends State<HomeScreen> {
       _lastArgs = requestArgs;
       _ytLane = LaneState.waiting;
       _galleryLane = galleryAllowed ? LaneState.working : LaneState.skipped;
+      _preview = videoId == null ? null : FetchPreview(thumbnail: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg');
     });
+    if (videoId != null) {
+      _services.youtube.client
+          .watch(videoId)
+          .timeout(const Duration(seconds: 10))
+          .then((w) {
+            if (!mounted || token != _requestToken || _phase != _Phase.loading) return;
+            setState(() => _preview = FetchPreview(thumbnail: _preview!.thumbnail, title: w.title, channel: w.channel));
+          })
+          .ignore();
+    }
     // Sites gallery-dl knows (posts, galleries) are looked up by both engines
     // at once; yt-dlp's answer shows first and the post joins it.
     Future<GalleryPost>? post =
@@ -509,6 +535,7 @@ class _HomeScreenState extends State<HomeScreen> {
         host: _hostOf(_lastUrl),
         ytdlp: _ytLane,
         gallery: _galleryLane,
+        preview: _preview,
         onCancel: _cancelFetch,
       ),
       _Phase.error => _ErrorCard(
@@ -932,8 +959,15 @@ class _ClipboardOffer extends StatelessWidget {
 class _Header extends StatelessWidget {
   const _Header();
 
+  /// The heading, then today's greeting on an occasion's day.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [_heading(context), const OccasionGreeting()],
+  );
+
+  Widget _heading(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final wide = Breakpoints.isWide(context);
@@ -1169,11 +1203,11 @@ class _CapabilityCard extends StatelessWidget {
                 width: iconSize,
                 height: iconSize,
                 decoration: BoxDecoration(
-                  gradient: enabled ? tileGradient : null,
+                  gradient: enabled ? context.brand.tile : null,
                   color: enabled ? null : scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: enabled
-                      ? [BoxShadow(color: AppColors.violetBright.withValues(alpha: 0.25), blurRadius: 12, offset: const Offset(0, 5))]
+                      ? [BoxShadow(color: context.brand.bright.withValues(alpha: 0.25), blurRadius: 12, offset: const Offset(0, 5))]
                       : null,
                 ),
                 child: Icon(icon, color: enabled ? Colors.white : scheme.onSurfaceVariant, size: 20 + grow * 0.5),
@@ -1253,7 +1287,7 @@ class _HowItWorks extends StatelessWidget {
                                 width: 30,
                                 height: 30,
                                 alignment: Alignment.center,
-                                decoration: const BoxDecoration(gradient: AppColors.brandGradient, shape: BoxShape.circle),
+                                decoration: BoxDecoration(gradient: context.brand.gradient, shape: BoxShape.circle),
                                 child: Text(
                                   '${i + 1}',
                                   style: theme.textTheme.labelLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w900),
@@ -1310,9 +1344,9 @@ class _StepPicture extends StatelessWidget {
           width: size * 0.52,
           height: size * 0.52,
           decoration: BoxDecoration(
-            gradient: tileGradient,
+            gradient: context.brand.tile,
             borderRadius: BorderRadius.circular(size * 0.16),
-            boxShadow: [BoxShadow(color: AppColors.violetBright.withValues(alpha: 0.3), blurRadius: size * 0.16, offset: Offset(0, size * 0.05))],
+            boxShadow: [BoxShadow(color: context.brand.bright.withValues(alpha: 0.3), blurRadius: size * 0.16, offset: Offset(0, size * 0.05))],
           ),
           child: Icon(icon, color: Colors.white, size: size * 0.28),
         ),
@@ -1435,7 +1469,7 @@ class _RecentRow extends StatelessWidget {
       _ => (Icons.schedule_rounded, scheme.outline),
     };
     final fallback = DecoratedBox(
-      decoration: const BoxDecoration(gradient: tileGradient),
+      decoration: BoxDecoration(gradient: context.brand.tile),
       child: Icon(kindIcon(entry.kind), color: Colors.white, size: 18),
     );
     return Material(
@@ -1602,14 +1636,14 @@ class _TaskRow extends StatelessWidget {
             height: 36,
             child: thumb == null
                 ? DecoratedBox(
-                    decoration: const BoxDecoration(gradient: tileGradient),
+                    decoration: BoxDecoration(gradient: context.brand.tile),
                     child: Icon(kindIcon(task.option.kind), color: Colors.white, size: 18),
                   )
                 : FadeInNetworkImage(
                     url: thumb,
                     cacheWidth: 160,
                     fallback: DecoratedBox(
-                      decoration: const BoxDecoration(gradient: tileGradient),
+                      decoration: BoxDecoration(gradient: context.brand.tile),
                       child: Icon(kindIcon(task.option.kind), color: Colors.white, size: 18),
                     ),
                   ),

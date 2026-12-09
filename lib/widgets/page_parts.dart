@@ -157,7 +157,7 @@ class CountTile extends StatelessWidget {
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
             decoration: BoxDecoration(
-              gradient: selected ? AppColors.brandGradient : null,
+              gradient: selected ? context.brand.gradient : null,
               color: selected ? null : scheme.surfaceContainerLow,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: selected ? Colors.transparent : scheme.outlineVariant.withValues(alpha: 0.4)),
@@ -241,7 +241,7 @@ class MediaThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fallback = DecoratedBox(
-      decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+      decoration: BoxDecoration(gradient: context.brand.gradient),
       child: showIcon ? Center(child: Icon(kindIcon(kind), color: Colors.white, size: iconSize)) : null,
     );
     final Widget image = file != null
@@ -318,7 +318,7 @@ class EmptyHint extends StatelessWidget {
           Container(
             width: 56,
             height: 56,
-            decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(18)),
+            decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(18)),
             child: Icon(icon, color: Colors.white, size: 28),
           ),
           const SizedBox(height: 14),

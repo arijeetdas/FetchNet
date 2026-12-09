@@ -128,8 +128,8 @@ class _WhatsNewDialog extends StatelessWidget {
                     right: 0,
                     top: 0,
                     height: headerHeight,
-                    child: const DecoratedBox(
-                      decoration: BoxDecoration(gradient: AppColors.brandGradient),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(gradient: context.brand.gradient),
                       child: Stack(
                         children: [
                           Positioned(right: -30, top: -40, child: PopupHeaderRing(size: 150, opacity: 0.16)),

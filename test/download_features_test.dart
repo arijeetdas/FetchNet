@@ -367,6 +367,85 @@ void main() {
       expect(engine.last(task.id).args, contains(temp));
     });
 
+    group("the lookup's own answer", () {
+      const watch = 'https://www.youtube.com/watch?v=abc';
+      Map<String, dynamic> raw() => {
+        'id': 'abc',
+        'title': 'v',
+        'formats': [
+          {'format_id': '18', 'url': 'https://example.com/18.mp4'},
+        ],
+      };
+
+      test('a download starts from it instead of reading the page again', () async {
+        await manager.enqueue(
+          info: MediaInfo(url: watch, title: 'v', raw: raw()),
+          option: video,
+          fileBaseName: 'v',
+        );
+        await _settle();
+        final run = engine.last(manager.tasks.single.id);
+        final at = run.args.indexOf('--load-info-json');
+        expect(at, greaterThan(-1));
+        expect(run.args, isNot(contains(watch)));
+        expect((jsonDecode(File(run.args[at + 1]).readAsStringSync()) as Map)['id'], 'abc');
+        run.finish(1, stderr: 'stop');
+        await _settle();
+      });
+
+      test('after a failed attempt, the retry reads the page', () async {
+        await manager.enqueue(
+          info: MediaInfo(url: watch, title: 'v', raw: raw()),
+          option: video,
+          fileBaseName: 'v',
+        );
+        await _settle();
+        final task = manager.tasks.single;
+        engine.last(task.id).finish(1, stderr: 'ERROR: unable to download video data: HTTP Error 403: Forbidden');
+        // The first automatic retry waits 2 s.
+        await Future<void>.delayed(const Duration(milliseconds: 2300));
+        await _settle();
+        final retry = engine.last(task.id);
+        expect(engine.runs[task.id], hasLength(2));
+        expect(retry.args, isNot(contains('--load-info-json')));
+        expect(retry.args.sublist(retry.args.length - 2), ['--', watch]);
+        retry.finish(1, stderr: 'ERROR: Video unavailable');
+        await _settle();
+      });
+
+      test('a stale answer (its links have expired) is not used', () async {
+        await manager.enqueue(
+          info: MediaInfo(
+            url: watch,
+            title: 'v',
+            raw: raw(),
+            fetchedAt: DateTime.now().subtract(const Duration(hours: 4)),
+          ),
+          option: video,
+          fileBaseName: 'v',
+        );
+        await _settle();
+        final run = engine.last(manager.tasks.single.id);
+        expect(run.args, isNot(contains('--load-info-json')));
+        expect(run.args.last, watch);
+        run.finish(1, stderr: 'stop');
+        await _settle();
+      });
+
+      test('a playlist has no answer to start from', () async {
+        await manager.enqueue(
+          info: MediaInfo(url: watch, title: 'v', raw: raw(), listedAsPlaylist: true),
+          option: video,
+          fileBaseName: 'v',
+        );
+        await _settle();
+        final run = engine.last(manager.tasks.single.id);
+        expect(run.args, isNot(contains('--load-info-json')));
+        run.finish(1, stderr: 'stop');
+        await _settle();
+      });
+    });
+
     test('waits for yt-dlp, then starts', () async {
       engine.status.value = const EngineStatus(state: EngineState.installing);
       await enqueue('a');

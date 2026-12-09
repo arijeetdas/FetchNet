@@ -74,7 +74,7 @@ class LivingLogo extends StatelessWidget {
 }
 
 void paintLivingLogo(Canvas c, Size size, MotionState s) {
-  final colors = MotionColors(s.dark);
+  final colors = MotionColors(s.brand);
   final k = size.width / 136;
   final center = size.center(Offset.zero);
 

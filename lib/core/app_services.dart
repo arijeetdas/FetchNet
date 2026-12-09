@@ -12,6 +12,7 @@ import '../services/fetch_service.dart';
 import '../services/history_store.dart';
 import '../services/creator_settings.dart';
 import '../services/lyrics_service.dart';
+import '../services/occasion_service.dart';
 import '../services/sites_service.dart';
 import '../services/storage_service.dart';
 import '../services/app_updater.dart';
@@ -21,6 +22,7 @@ import '../services/youtube_client.dart';
 import '../services/youtube_service.dart';
 import '../services/youtube_streams.dart';
 import 'app_prefs.dart';
+import 'user_themes/user_theme.dart';
 import 'platform/device_environment.dart';
 import 'platform/native_bridge.dart';
 import '../ui_kit/glass_kit.dart';
@@ -43,6 +45,7 @@ class AppServices {
     required this.creator,
     required this.cookieArgs,
   })  : themeMode = ValueNotifier(prefs.themeMode),
+        userTheme = ValueNotifier(prefs.userTheme),
         showAnimations = ValueNotifier(prefs.showAnimations),
         liquidGlass = ValueNotifier(prefs.liquidGlass),
         glassTuning = ValueNotifier(prefs.glassTuning);
@@ -134,6 +137,23 @@ class AppServices {
 
   /// Downloads and installs FetchNet updates in the app.
   late final AppUpdater updater = AppUpdater(updates);
+
+  /// Today's occasion (Christmas, Durga Puja…): its colours, live wallpaper
+  /// and greeting. Not a setting: it comes and goes with its days.
+  late final OccasionService occasion = OccasionService(prefs.store);
+
+  /// Settings → Themes: the theme the user chose (FetchNet violet by
+  /// default). Worn whenever no occasion is on.
+  final ValueNotifier<UserTheme> userTheme;
+
+  /// The theme being worn, in priority order: today's occasion (dark only),
+  /// else the user's theme; `null` is FetchNet violet.
+  Look? get activeLook => occasion.value?.look ?? userTheme.value.look;
+
+  /// Light, dark or system: an occasion's theme is always dark; otherwise
+  /// the user's choice. Neither choice is changed by an occasion, so both
+  /// come back exactly as they were when it ends.
+  ThemeMode get activeThemeMode => occasion.value != null ? ThemeMode.dark : themeMode.value;
   final ValueNotifier<ThemeMode> themeMode;
 
   /// Settings → Show animations: the animated page icons play, or stay still.
@@ -228,6 +248,11 @@ class AppServices {
   Future<void> setThemeMode(ThemeMode mode) async {
     themeMode.value = mode;
     await prefs.setThemeMode(mode);
+  }
+
+  Future<void> setUserTheme(UserTheme theme) async {
+    userTheme.value = theme;
+    await prefs.setUserTheme(theme);
   }
 }
 

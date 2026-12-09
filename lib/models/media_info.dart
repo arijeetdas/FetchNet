@@ -191,10 +191,15 @@ class MediaInfo {
     this.requestArgs = const [],
     this.preferAudio = false,
     this.listedAsPlaylist = false,
-  });
+    DateTime? fetchedAt,
+  }) : fetchedAt = fetchedAt ?? DateTime.now();
 
   /// yt-dlp answered with a playlist (even an empty page of one).
   final bool listedAsPlaylist;
+
+  /// When yt-dlp answered: its stream links are good for a while only
+  /// (a download reuses them while fresh, see `DownloadManager`).
+  final DateTime fetchedAt;
 
   /// The URL yt-dlp should be given when downloading.
   final String url;

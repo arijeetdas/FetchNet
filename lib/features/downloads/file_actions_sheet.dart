@@ -332,7 +332,7 @@ class SheetQuickAction extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: Ink(
-        decoration: primary ? const BoxDecoration(gradient: AppColors.brandGradient) : null,
+        decoration: primary ? BoxDecoration(gradient: context.brand.gradient) : null,
         child: InkWell(
           onTap: onTap,
           child: Padding(
@@ -401,7 +401,7 @@ class SheetChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        gradient: highlighted ? AppColors.brandGradient : null,
+        gradient: highlighted ? context.brand.gradient : null,
         color: highlighted ? null : scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),

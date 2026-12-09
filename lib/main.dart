@@ -19,6 +19,9 @@ Future<void> main() async {
   // Liquid Glass on: its shaders are ready before the first frame.
   if (prefs.liquidGlass) await GlassKit.prepare();
   final services = AppServices.create(prefs);
+  // Today's occasion is known before the first frame; this keeps it
+  // current (midnight, the app coming back) and fetches corrections.
+  services.occasion.start();
   runApp(FetchNetApp(services: services));
   // The app is up: an in-app update that just happened worked, so its old
   // files can go (Windows; see WindowsSelfUpdate). And downloads of updates

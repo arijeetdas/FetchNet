@@ -18,6 +18,34 @@ Versions follow `version: <name>+<build>` in `pubspec.yaml`.
 
 ---
 
+## 🚀 v1.3.5 — 2026-12-10
+
+> **Build 12** · New themes to choose from, much faster YouTube links on Android, and a fix for the Engines page.
+
+### 🆕 New
+
+- 🎨 **Added new themes to choose from**, in Settings → Appearance → Themes.
+
+### 🛠️ Improved
+
+- 🖼️ **See the video straight away**: while a YouTube link's formats load, its thumbnail, title and channel show at once.
+- ⚡ **Quicker downloads**: a download starts from what the link lookup already found, instead of asking the site all over again.
+- 🔁 **No more doubled waits**: a new link stops the one still loading, and a failed lookup is only repeated with your sign-in when the sign-in could help.
+
+#### 🤖 Android
+
+- 🚀 **Much faster YouTube links on phones**: YouTube's check is no longer solved twice for every download, and what FetchNet learns from YouTube is kept between launches.
+
+### 🐞 Fixed
+
+- 📱 **Engines page**: on phones, the back button and title no longer cover the top of the page.
+
+### 🧰 Under the hood
+
+- 🤖 Android builds moved to Flutter 3.50's requirements: Android Gradle Plugin 9.3.1 with built-in Kotlin, Kotlin 2.4.20 and Gradle 9.5.0.
+
+---
+
 ## 🚀 v1.3.4 — 2026-11-23
 
 > **Build 11** · Liquid Glass, much faster clips and snapshots, a fix for them on Android, and a tidier save folder.

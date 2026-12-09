@@ -52,7 +52,11 @@ class _SubPageScaffoldState extends State<SubPageScaffold> {
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(child: widget.background ? AuroraBackground(intensity: 0.5, child: content) : content),
+          // Without its own aurora (wide screens), an occasion's wallpaper
+          // still shows.
+          Positioned.fill(
+            child: AuroraBackground(intensity: 0.5, festiveOnly: !widget.background, child: content),
+          ),
           Positioned(
             left: 0,
             right: 0,

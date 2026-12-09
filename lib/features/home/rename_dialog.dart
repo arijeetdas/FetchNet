@@ -177,7 +177,7 @@ class _RenameDialogState extends State<_RenameDialog> {
           Container(
             width: 42,
             height: 42,
-            decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(13)),
+            decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(13)),
             child: Icon(
               switch (widget.option.kind) {
                 MediaKind.audio => Icons.music_note_rounded,

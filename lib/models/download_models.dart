@@ -55,6 +55,14 @@ class DownloadTask {
   /// Lyrics FFmpeg was asked to put inside the song (checked once it's done).
   String? lyricsInside;
 
+  /// The lookup's own answer (`yt-dlp -J`), saved with the download's parts:
+  /// yt-dlp starts from it (`--load-info-json`) instead of reading the page
+  /// again, which on a phone means solving YouTube's check a second time.
+  /// Used only while fresh ([infoFetchedAt]); dropped after a failed
+  /// attempt, so retries read the page anew. Not saved with the queue.
+  String? infoJsonPath;
+  DateTime? infoFetchedAt;
+
   final String id;
   final String url;
   final String title;

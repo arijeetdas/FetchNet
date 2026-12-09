@@ -542,7 +542,7 @@ class _ActionPill extends StatelessWidget {
         opacity: onTap == null ? 0.5 : 1,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            gradient: primary ? AppColors.brandGradient : null,
+            gradient: primary ? context.brand.gradient : null,
             color: primary
                 ? null
                 : (selected ? scheme.primaryContainer : scheme.surfaceContainerHigh.withValues(alpha: 0.9)),

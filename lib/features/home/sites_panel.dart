@@ -345,10 +345,10 @@ class _BrowserCard extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    gradient: AppColors.brandGradient,
+                    gradient: context.brand.gradient,
                     borderRadius: BorderRadius.circular(14),
                     boxShadow: [
-                      BoxShadow(color: AppColors.violetBright.withValues(alpha: 0.3), blurRadius: 14, offset: const Offset(0, 6)),
+                      BoxShadow(color: context.brand.bright.withValues(alpha: 0.3), blurRadius: 14, offset: const Offset(0, 6)),
                     ],
                   ),
                   child: const Icon(Icons.travel_explore_rounded, color: Colors.white, size: 23),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ui_kit/glass_tuning.dart';
+import 'user_themes/user_theme.dart';
 
 /// Typed access to everything FetchNet keeps in SharedPreferences.
 class AppPrefs {
@@ -24,6 +25,7 @@ class AppPrefs {
   static const _kDisclaimerAccepted = 'onboarding.disclaimer_accepted';
   static const _kDisclaimerAcceptedAt = 'onboarding.disclaimer_accepted_at';
   static const _kThemeMode = 'settings.theme_mode';
+  static const _kUserTheme = 'settings.user_theme';
   static const _kAutoUpdateEngine = 'settings.auto_update_engine';
   static const _kShowAnimations = 'settings.show_animations';
   static const _kLiquidGlass = 'settings.liquid_glass';
@@ -112,6 +114,11 @@ class AppPrefs {
         _ => ThemeMode.system,
       };
   Future<void> setThemeMode(ThemeMode mode) => _prefs.setString(_kThemeMode, mode.name);
+
+  /// Settings → Themes: the user's theme (an occasion's theme still wins on
+  /// its days, without touching this).
+  UserTheme get userTheme => UserTheme.fromName(_prefs.getString(_kUserTheme));
+  Future<void> setUserTheme(UserTheme theme) => _prefs.setString(_kUserTheme, theme.name);
 
   bool get showAnimations => _prefs.getBool(_kShowAnimations) ?? true;
   Future<void> setShowAnimations(bool value) => _prefs.setBool(_kShowAnimations, value);

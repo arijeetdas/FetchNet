@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../core/app_services.dart';
+import '../../core/theme.dart';
 
 /// One clock for every animated icon. Each animation's phase comes from this
 /// clock, not from when its page opened, so switching tabs or scrolling never
@@ -19,7 +20,7 @@ class MotionClock {
 /// What a motion painter draws for one frame.
 @immutable
 class MotionState {
-  const MotionState({required this.t, required this.still, required this.dark});
+  const MotionState({required this.t, required this.still, required this.dark, required this.brand});
 
   /// [MotionClock] seconds.
   final double t;
@@ -27,6 +28,9 @@ class MotionState {
   /// Settings → Show animations is off: draw the resting pose.
   final bool still;
   final bool dark;
+
+  /// The colours of the moment (an occasion's, or FetchNet violet).
+  final BrandPalette brand;
 }
 
 typedef MotionPaint = void Function(Canvas canvas, Size size, MotionState state);
@@ -137,6 +141,7 @@ class _MotionCanvasState extends State<MotionCanvas> with SingleTickerProviderSt
               _time,
               still: still,
               dark: Theme.of(context).brightness == Brightness.dark,
+              brand: context.brand,
             ),
           ),
         ),
@@ -146,29 +151,34 @@ class _MotionCanvasState extends State<MotionCanvas> with SingleTickerProviderSt
 }
 
 class _MotionPainter extends CustomPainter {
-  _MotionPainter(this.fn, this.time, {required this.still, required this.dark}) : super(repaint: still ? null : time);
+  _MotionPainter(this.fn, this.time, {required this.still, required this.dark, required this.brand})
+    : super(repaint: still ? null : time);
 
   final MotionPaint fn;
   final ValueNotifier<double> time;
   final bool still;
   final bool dark;
+  final BrandPalette brand;
 
   @override
-  void paint(Canvas canvas, Size size) => fn(canvas, size, MotionState(t: time.value, still: still, dark: dark));
+  void paint(Canvas canvas, Size size) =>
+      fn(canvas, size, MotionState(t: time.value, still: still, dark: dark, brand: brand));
 
   @override
-  bool shouldRepaint(_MotionPainter old) => old.still != still || old.dark != dark || old.fn != fn;
+  bool shouldRepaint(_MotionPainter old) =>
+      old.still != still || old.dark != dark || old.fn != fn || old.brand != brand;
 }
 
 // ───── The shared "living" frame (FetchNet website, phone view) ─────
 
 class MotionColors {
-  const MotionColors(this.dark);
+  const MotionColors(this.palette);
 
-  final bool dark;
+  /// The theme's palette (it already knows light from dark).
+  final BrandPalette palette;
 
-  Color get brand => dark ? const Color(0xFF8B5CF6) : const Color(0xFF7C3AED);
-  Color get brand2 => dark ? const Color(0xFFD946EF) : const Color(0xFFC026D3);
+  Color get brand => palette.motion;
+  Color get brand2 => palette.motion2;
 }
 
 /// Soft radial glow behind the tile (`mark-glow`, 3.2 s).
@@ -230,31 +240,28 @@ RRect paintTile(Canvas c, Size size, MotionColors colors) {
       ..color = colors.brand.withValues(alpha: 0.6)
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, 11 * k),
   );
-  c.drawRRect(rr, Paint()..shader = tileGradient.createShader(rect));
-  // Inner light: a highlight along the top, a violet depth at the bottom.
+  c.drawRRect(rr, Paint()..shader = colors.palette.tile.createShader(rect));
+  // Inner light: a highlight along the top, a deep shade at the bottom.
   c.save();
   c.clipRRect(rr);
   c.drawRect(
     rect,
     Paint()
-      ..shader = const LinearGradient(
+      ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0x59FFFFFF), Color(0x00FFFFFF), Color(0x00000000), Color(0x594C1D95)],
-        stops: [0, 0.03, 0.7, 1],
+        colors: [
+          const Color(0x59FFFFFF),
+          const Color(0x00FFFFFF),
+          const Color(0x00000000),
+          colors.palette.deep.withValues(alpha: 0.35),
+        ],
+        stops: const [0, 0.03, 0.7, 1],
       ).createShader(rect),
   );
   c.restore();
   return rr;
 }
-
-/// `linear-gradient(140deg, #a78bfa, #7c3aed 42%, #9333ea 70%, #c026d3)`.
-const tileGradient = LinearGradient(
-  begin: Alignment(-0.64, -0.77),
-  end: Alignment(0.64, 0.77),
-  colors: [Color(0xFFA78BFA), Color(0xFF7C3AED), Color(0xFF9333EA), Color(0xFFC026D3)],
-  stops: [0, 0.42, 0.7, 1],
-);
 
 /// Rotates / moves the canvas around [center] (tile float, intro).
 void transformAround(Canvas c, Offset center, {double dy = 0, double degrees = 0, double scale = 1}) {

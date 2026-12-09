@@ -495,7 +495,7 @@ class _FormatBadge extends StatelessWidget {
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(6)),
+              decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(6)),
               child: Text(
                 '.${label.toLowerCase()}',
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12),

@@ -46,7 +46,7 @@ class UpdateBanner extends StatelessWidget {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: const BoxDecoration(gradient: AppColors.brandGradient, shape: BoxShape.circle),
+                  decoration: BoxDecoration(gradient: context.brand.gradient, shape: BoxShape.circle),
                   child: const Icon(Icons.system_update_rounded, color: Colors.white, size: 22),
                 ),
                 const SizedBox(width: 12),

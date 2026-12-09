@@ -793,7 +793,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                               width: 44,
                               height: 44,
                               decoration: BoxDecoration(
-                                gradient: m.isAudio ? null : AppColors.brandGradient,
+                                gradient: m.isAudio ? null : context.brand.gradient,
                                 color: m.isAudio ? scheme.secondaryContainer : null,
                                 borderRadius: BorderRadius.circular(14),
                               ),

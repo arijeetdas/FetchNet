@@ -197,7 +197,7 @@ class HomeSectionTitle extends StatelessWidget {
         Container(
           width: 36,
           height: 36,
-          decoration: BoxDecoration(gradient: tileGradient, borderRadius: BorderRadius.circular(11)),
+          decoration: BoxDecoration(gradient: context.brand.tile, borderRadius: BorderRadius.circular(11)),
           child: Icon(icon, color: Colors.white, size: 20),
         ),
         const SizedBox(width: 12),
@@ -266,11 +266,11 @@ class SlidingSegments<T> extends StatelessWidget {
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: AppColors.brandGradient,
+                  gradient: context.brand.gradient,
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.violetBright.withValues(alpha: 0.35),
+                      color: context.brand.bright.withValues(alpha: 0.35),
                       blurRadius: 14,
                       offset: const Offset(0, 5),
                     ),
@@ -448,7 +448,7 @@ class GradientBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(7)),
+      decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(7)),
       child: Text(
         text,
         style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 0.3),

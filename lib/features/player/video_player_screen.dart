@@ -848,8 +848,8 @@ class _MiddleButtons extends StatelessWidget {
               child: Ink(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: AppColors.brandGradient,
-                  boxShadow: [BoxShadow(color: AppColors.violetBright.withValues(alpha: 0.45), blurRadius: 24)],
+                  gradient: context.brand.gradient,
+                  boxShadow: [BoxShadow(color: context.brand.bright.withValues(alpha: 0.45), blurRadius: 24)],
                 ),
                 child: InkWell(
                   onTap: onPlayPause,
@@ -913,7 +913,7 @@ class _SpeedChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         clipBehavior: Clip.antiAlias,
         child: Ink(
-          decoration: rate == 1 ? null : const BoxDecoration(gradient: AppColors.brandGradient),
+          decoration: rate == 1 ? null : BoxDecoration(gradient: context.brand.gradient),
           child: InkWell(
             onTap: onTap,
             child: Padding(
@@ -1246,7 +1246,7 @@ class _PlayerMenuState extends State<_PlayerMenu> {
         child: Theme(
           data: ThemeData(
             brightness: Brightness.dark,
-            colorScheme: ColorScheme.fromSeed(seedColor: AppColors.violetBright, brightness: Brightness.dark),
+            colorScheme: ColorScheme.fromSeed(seedColor: context.brand.bright, brightness: Brightness.dark),
             textTheme: Theme.of(context).textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white),
           ),
           child: ConstrainedBox(
@@ -1370,7 +1370,7 @@ class _PlayerMenuState extends State<_PlayerMenu> {
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(gradient: AppColors.brandGradient, borderRadius: BorderRadius.circular(13)),
+              decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(13)),
               child: const Icon(Icons.tune_rounded, color: Colors.white, size: 20),
             ),
             const SizedBox(width: 12),
@@ -1466,10 +1466,10 @@ class _PlayerMenuState extends State<_PlayerMenu> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: selected ? AppColors.violetBright.withValues(alpha: 0.22) : Colors.white.withValues(alpha: 0.05),
+        color: selected ? context.brand.bright.withValues(alpha: 0.22) : Colors.white.withValues(alpha: 0.05),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: selected ? AppColors.violetBright.withValues(alpha: 0.6) : Colors.transparent),
+          side: BorderSide(color: selected ? context.brand.bright.withValues(alpha: 0.6) : Colors.transparent),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1646,7 +1646,7 @@ class _SpeedOption extends StatelessWidget {
       borderRadius: BorderRadius.circular(999),
       clipBehavior: Clip.antiAlias,
       child: Ink(
-        decoration: selected ? const BoxDecoration(gradient: AppColors.brandGradient) : null,
+        decoration: selected ? BoxDecoration(gradient: context.brand.gradient) : null,
         child: InkWell(
           onTap: onTap,
           child: Padding(
@@ -1675,10 +1675,10 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: active ? AppColors.violetBright.withValues(alpha: 0.22) : Colors.white.withValues(alpha: 0.06),
+      color: active ? context.brand.bright.withValues(alpha: 0.22) : Colors.white.withValues(alpha: 0.06),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: active ? AppColors.violetBright.withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.06)),
+        side: BorderSide(color: active ? context.brand.bright.withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.06)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

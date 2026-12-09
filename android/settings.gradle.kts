@@ -19,8 +19,11 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.0" apply false
-    id("org.jetbrains.kotlin.android") version "2.4.0" apply false
+    id("com.android.application") version "9.3.1" apply false
+    // Not applied by the app (it uses AGP's built-in Kotlin). Kept on the
+    // classpath for Flutter plugins that still apply it themselves
+    // (file_picker's android_file_picker, package_info_plus, wakelock_plus).
+    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
 include(":app")

@@ -38,12 +38,16 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val TAG = "FetchNet"
+
+        /** yt-dlp options that already decide how to connect. */
+        val CONNECTION_OPTIONS = setOf("--force-ipv4", "-4", "--force-ipv6", "-6", "--source-address", "--proxy")
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor: ExecutorService = Executors.newCachedThreadPool()
 
     @Volatile private var engineReady = false
+    private val ipv6 by lazy { Ipv6Check(applicationContext, executor) }
     private var engineEvents: EventChannel.EventSink? = null
     private var galleryEvents: EventChannel.EventSink? = null
     private val galleryDl by lazy { GalleryDl(applicationContext) }
@@ -350,6 +354,18 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                // Occasion greetings: the year's wishes (see OccasionNotifier).
+                "planOccasionWishes" -> {
+                    val wishes = call.argument<List<Map<String, Any?>>>("wishes") ?: emptyList()
+                    executor.execute { OccasionNotifier.plan(applicationContext, wishes) }
+                    result.success(null)
+                }
+
+                "showOccasionWish" -> {
+                    call.argument<Map<String, Any?>>("wish")?.let { OccasionNotifier.showNow(applicationContext, it) }
+                    result.success(null)
+                }
+
                 "scanFile" -> {
                     val path = call.argument<String>("path")
                     if (path == null) {
@@ -602,6 +618,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        ipv6.stop()
         if (isFinishing) {
             // The player lives in this engine: its controls go with it.
             MediaBridge.events = null
@@ -626,6 +643,8 @@ class MainActivity : FlutterActivity() {
         YoutubeDL.getInstance().init(applicationContext)
         FFmpeg.getInstance().init(applicationContext)
         pruneYtDlpCache()
+        // Ready before the first lookup, so it rarely has to wait for it.
+        ipv6.watch()
         engineReady = true
     }
 
@@ -674,6 +693,14 @@ class MainActivity : FlutterActivity() {
             // in ensureEngine(). (Options go before our args, ahead of "--".)
             if ("--cache-dir" !in args && "--no-cache-dir" !in args) {
                 request.addOption("--cache-dir", ytDlpCache().absolutePath)
+            }
+            // Where IPv6 is broken, yt-dlp would wait 20 s on every IPv6
+            // address of every request (never falling back the way browsers
+            // do): a lookup that never ends. Keep it to IPv4 there, unless
+            // the args already say how to connect.
+            val options = args.takeWhile { it != "--" }
+            if (options.none { it in CONNECTION_OPTIONS } && ipv6.forceIpv4()) {
+                request.addOption("--force-ipv4")
             }
             request.addCommands(args)
             val response = YoutubeDL.getInstance().execute(request, id.ifEmpty { null }, redirectErrorStream) { _, _, line ->

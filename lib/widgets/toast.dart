@@ -199,7 +199,10 @@ class _ToastViewState extends State<_ToastView> with SingleTickerProviderStateMi
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
                       decoration: BoxDecoration(
-                        color: (dark ? const Color(0xFF1C1430) : Colors.white).withValues(alpha: dark ? 0.78 : 0.82),
+                        // The theme's own surface (tinted with its hue), not
+                        // FetchNet's violet, so it matches whatever is worn.
+                        color: (dark ? scheme.surfaceContainer : scheme.surfaceContainerLowest)
+                            .withValues(alpha: dark ? 0.78 : 0.82),
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(color: (dark ? Colors.white : scheme.primary).withValues(alpha: dark ? 0.12 : 0.14)),
                         boxShadow: [

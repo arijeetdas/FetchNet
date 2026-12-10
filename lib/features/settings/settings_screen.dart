@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_services.dart';
 import '../../core/platform/device_environment.dart';
+import '../../core/platform/native_bridge.dart';
 import '../../core/user_themes/user_theme.dart';
 import '../../engine/engine.dart';
 import '../../services/sites_service.dart';
@@ -122,10 +123,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 12),
                   _ThemesRow(
-                    theme: services.userTheme.value,
                     onTap: locked
                         ? null
                         : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ThemesScreen())),
+                  ),
+                  const SizedBox(height: 12),
+                  // A few themes to pick from right here, like light and
+                  // dark above; the Themes row opens them all.
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 200),
+                    opacity: locked ? 0.45 : 1,
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (i, t) in settingsThemeTiles(services.userTheme.value).indexed) ...[
+                            if (i > 0) const SizedBox(width: 10),
+                            Expanded(
+                              child: ChoiceTile(
+                                key: ValueKey(t),
+                                selected: services.userTheme.value == t,
+                                onTap: locked ? null : () => services.setUserTheme(t),
+                                preview: ExcludeSemantics(
+                                  child: AspectRatio(
+                                    aspectRatio: 3 / 4,
+                                    child: ThemePreview(
+                                      theme: t,
+                                      brightness: ThemesScreen.previewBrightness(context, mode),
+                                    ),
+                                  ),
+                                ),
+                                title: t.label,
+                                subtitle: t.description,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               );
@@ -142,6 +177,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: services.setShowAnimations,
             ),
           ),
+          // Android shows them on the day, even with FetchNet closed.
+          if (NativeBridge.isAndroid)
+            ValueListenableBuilder<bool>(
+              valueListenable: services.occasionGreetings,
+              builder: (context, on, _) => ToggleRow(
+                icon: Icons.celebration_rounded,
+                title: 'Occasion greetings',
+                subtitle: 'A notification on the festivals and special days FetchNet celebrates.',
+                value: on,
+                onChanged: services.setOccasionGreetings,
+              ),
+            ),
           ValueListenableBuilder<bool>(
             valueListenable: services.liquidGlass,
             builder: (context, on, _) => Column(
@@ -489,12 +536,19 @@ class _GlassTuningControls extends StatelessWidget {
   }
 }
 
-/// Theme → Themes: the user's theme, opening the list of themes. Disabled
-/// ([onTap] null) while an occasion's theme is on.
-class _ThemesRow extends StatelessWidget {
-  const _ThemesRow({required this.theme, required this.onTap});
+/// The themes Settings shows as tiles: the first three, with the user's own
+/// theme in second place when it isn't one of them.
+@visibleForTesting
+List<UserTheme> settingsThemeTiles(UserTheme chosen) {
+  final first = UserTheme.values.take(3).toList();
+  return first.contains(chosen) ? first : [first[0], chosen, first[1]];
+}
 
-  final UserTheme theme;
+/// Theme → Themes: opens the list of every theme. Disabled ([onTap] null)
+/// while an occasion's theme is on.
+class _ThemesRow extends StatelessWidget {
+  const _ThemesRow({required this.onTap});
+
   final VoidCallback? onTap;
 
   @override
@@ -502,9 +556,6 @@ class _ThemesRow extends StatelessWidget {
     final t = Theme.of(context);
     final scheme = t.colorScheme;
     final enabled = onTap != null;
-    // The swatch shows the chosen theme's own gradient, whatever is worn now.
-    final look = theme.look;
-    final swatch = look == null ? AppColors.brandGradient : BrandPalette.look(look, t.brightness).gradient;
     return Material(
       color: scheme.surfaceContainerHigh.withValues(alpha: 0.6),
       borderRadius: BorderRadius.circular(16),
@@ -526,21 +577,13 @@ class _ThemesRow extends StatelessWidget {
                       style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800, color: enabled ? null : scheme.outline),
                     ),
                     Text(
-                      '${theme.label} · ${theme.description}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      'Choose from different options to match your vibe.',
                       style: t.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                width: 34,
-                height: 22,
-                decoration: BoxDecoration(gradient: swatch, borderRadius: BorderRadius.circular(8)),
-              ),
-              const SizedBox(width: 4),
               Icon(Icons.chevron_right_rounded, color: enabled ? scheme.onSurfaceVariant : scheme.outline),
             ],
           ),

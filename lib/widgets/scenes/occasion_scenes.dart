@@ -626,4 +626,69 @@ final Map<OccasionScene, _Scene> _occasionScenes = {
       ),
     ],
   ),
+  // The holidays (26–30 Dec): baubles hanging from the top, presents along
+  // the bottom, slow snowflakes and silver glints.
+  OccasionScene.holidays: _Scene(
+    back: [
+      const Twinkle(colors: [_white, Color(0xFFBAE6FD)], density: 2),
+      const Baubles(),
+    ],
+    ground: [const GiftRow()],
+    front: [
+      const Drift(
+        Glyphs.snowflake,
+        colors: [_white],
+        density: 0.9,
+        max: 12,
+        size: (7, 12),
+        speed: (14, 28),
+        opacity: (0.45, 0.8),
+        spin: 0.3,
+      ),
+      const Drift(
+        Glyphs.sparkle,
+        colors: [Color(0xFFE2E8F0), _gold],
+        density: 1,
+        max: 14,
+        size: (3, 5),
+        speed: (10, 22),
+        opacity: (0.4, 0.85),
+        spin: 0.6,
+        seed: 5,
+      ),
+    ],
+  ),
+  // New Year's Eve: a calm starry night, shooting stars, gold sparks rising
+  // and glitter falling: waiting for midnight, when the fireworks begin
+  // (New Year's Day is OccasionScene.fireworks).
+  OccasionScene.countdown: _Scene(
+    back: [
+      const Twinkle(colors: [_white, _gold], density: 4.5),
+      const ShootingStars(),
+    ],
+    front: [
+      const Drift(
+        Glyphs.ember,
+        colors: [_gold, Color(0xFFFDE68A)],
+        up: true,
+        density: 1.4,
+        max: 18,
+        size: (2, 3.5),
+        speed: (12, 26),
+        sway: 14,
+        opacity: (0.45, 0.9),
+      ),
+      const Drift(
+        Glyphs.sparkle,
+        colors: [_gold, Color(0xFFFDE68A)],
+        density: 0.9,
+        max: 12,
+        size: (3, 5),
+        speed: (10, 20),
+        opacity: (0.4, 0.85),
+        spin: 0.8,
+        seed: 7,
+      ),
+    ],
+  ),
 };

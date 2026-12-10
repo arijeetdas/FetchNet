@@ -73,7 +73,7 @@ class Panchang {
       }
     }
 
-    // Diwali (Lakshmi Puja): the evening (pradosh, 2 h 24 min after sunset)
+    // Diwali (Deepavali): the evening (pradosh, 2 h 24 min after sunset)
     // the amavasya covers most.
     DateTime? diwali;
     var bestEvening = 0.0;

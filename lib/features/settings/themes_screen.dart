@@ -18,11 +18,18 @@ import 'settings_widgets.dart';
 class ThemesScreen extends StatelessWidget {
   const ThemesScreen({super.key});
 
+  /// What theme previews are shown in: the user's own light or dark choice
+  /// (System: the device's), even while an occasion keeps the app dark.
+  static Brightness previewBrightness(BuildContext context, ThemeMode mode) => switch (mode) {
+    ThemeMode.light => Brightness.light,
+    ThemeMode.dark => Brightness.dark,
+    ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+  };
+
   @override
   Widget build(BuildContext context) {
     final services = AppScope.of(context);
     final wide = Breakpoints.isWide(context);
-    final platform = MediaQuery.platformBrightnessOf(context);
     final body = ListenableBuilder(
       listenable: Listenable.merge([services.userTheme, services.occasion, services.themeMode]),
       builder: (context, _) {
@@ -30,12 +37,7 @@ class ThemesScreen extends StatelessWidget {
         final locked = occasion != null;
         final theme = Theme.of(context);
         final pad = wide ? 28.0 : 16.0;
-        // The user's own choice, even while an occasion keeps the app dark.
-        final preview = switch (services.themeMode.value) {
-          ThemeMode.light => Brightness.light,
-          ThemeMode.dark => Brightness.dark,
-          ThemeMode.system => platform,
-        };
+        final preview = previewBrightness(context, services.themeMode.value);
         return CustomScrollView(
           slivers: [
             SliverPadding(

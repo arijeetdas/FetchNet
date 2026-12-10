@@ -35,6 +35,8 @@ android {
 
     defaultConfig {
         applicationId = "com.fetchnet"
+        // The launcher's name (debug builds: "FetchNet Beta", below).
+        manifestPlaceholders["appName"] = "FetchNet"
         // youtubedl-android (yt-dlp + Python + FFmpeg) requires API 24.
         minSdk = maxOf(24, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
@@ -71,7 +73,14 @@ android {
             signingConfig = if (keystoreProperties.isEmpty) signingConfigs.getByName("debug")
                             else signingConfigs.getByName("release")
         }
-
+        // Debug builds (flutter run) are their own app, "FetchNet Beta"
+        // (com.fetchnet.debug): they install beside the real FetchNet and
+        // never replace it or touch its data. Their launcher shortcuts are
+        // in src/debug/res/xml/shortcuts.xml.
+        debug {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appName"] = "FetchNet Beta"
+        }
     }
 }
 

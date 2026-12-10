@@ -408,7 +408,7 @@ class Chakra extends SceneLayer {
   }
 }
 
-/// Patang kites bobbing on their strings.
+/// Patang kites in the Indian flag's colours, bobbing on their strings.
 class Kites extends SceneLayer {
   const Kites();
 
@@ -445,20 +445,24 @@ class Kites extends SceneLayer {
         ..lineTo(0, s)
         ..lineTo(-s * 0.85, 0)
         ..close();
+      // Every kite is the Indian flag: saffron, white and green, with the
+      // Ashoka Chakra (24 spokes) in the middle.
       c.save();
       c.clipPath(body);
-      final style = (k % 3);
-      if (style == 0) {
-        // Tricolour.
-        c.drawRect(Rect.fromLTRB(-s, -s, s, -s / 3), Paint()..color = _alpha(_saffron, alpha));
-        c.drawRect(Rect.fromLTRB(-s, -s / 3, s, s / 3), Paint()..color = _alpha(_white, alpha));
-        c.drawRect(Rect.fromLTRB(-s, s / 3, s, s), Paint()..color = _alpha(_indiaGreen, alpha));
-        c.drawCircle(Offset.zero, s * 0.12, Paint()..color = _alpha(_chakraBlue, alpha));
-      } else {
-        final colorA = style == 1 ? _saffron : _indiaGreen;
-        c.drawRect(Rect.fromLTRB(-s, -s, s, s), Paint()..color = _alpha(colorA, alpha));
-        c.drawRect(Rect.fromLTRB(-s, 0, 0, s), Paint()..color = _alpha(_white, alpha * 0.9));
+      c.drawRect(Rect.fromLTRB(-s, -s, s, -s / 3), Paint()..color = _alpha(_saffron, alpha));
+      c.drawRect(Rect.fromLTRB(-s, -s / 3, s, s / 3), Paint()..color = _alpha(_white, alpha));
+      c.drawRect(Rect.fromLTRB(-s, s / 3, s, s), Paint()..color = _alpha(_indiaGreen, alpha));
+      final r = s * 0.2;
+      final wheel = Paint()
+        ..style = PaintingStyle.stroke
+        ..color = _alpha(_chakraBlue, alpha);
+      c.drawCircle(Offset.zero, r, wheel..strokeWidth = math.max(0.8, r * 0.14));
+      wheel.strokeWidth = math.max(0.4, r * 0.05);
+      for (var j = 0; j < 24; j++) {
+        final a = j / 24 * _tau;
+        c.drawLine(Offset.zero, Offset(math.cos(a), math.sin(a)) * r, wheel);
       }
+      c.drawCircle(Offset.zero, r * 0.18, Paint()..color = _alpha(_chakraBlue, alpha));
       c.restore();
       final spar = Paint()
         ..strokeWidth = 1
@@ -484,7 +488,7 @@ class Kites extends SceneLayer {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.6
-          ..color = _alpha(style == 2 ? _saffron : _indiaGreen, alpha),
+          ..color = _alpha(k.isEven ? _saffron : _indiaGreen, alpha),
       );
       c.restore();
     }
@@ -750,6 +754,117 @@ class HangingLanterns extends SceneLayer {
         c.drawLine(Offset(j * 6.0, 44), Offset(j * 6.0 + sway, 58 + j.abs() * -3.0), tassel);
       }
       c.restore();
+    }
+  }
+}
+
+/// Shiny baubles hanging from the top on ribbons, swaying, a glint going
+/// round each.
+class Baubles extends SceneLayer {
+  const Baubles();
+
+  static const _colors = [
+    Color(0xFF10B981),
+    Color(0xFFE11D48),
+    Color(0xFFF59E0B),
+    Color(0xFFCBD5E1),
+    Color(0xFF3B82F6),
+  ];
+
+  @override
+  void paint(Canvas c, SceneFrame f) {
+    final n = (f.w / 120).round().clamp(4, 10);
+    final ribbon = Paint()
+      ..strokeWidth = 1.2
+      ..color = f.dark ? const Color(0x66E2E8F0) : const Color(0x66475569);
+    for (var i = 0; i < n; i++) {
+      final k = i + 8100;
+      final x = (i + 0.3 + _r(k, 1) * 0.4) / n * f.w;
+      final length = f.h * (0.03 + 0.11 * _r(k, 2));
+      final r = 11 + 7 * _r(k, 3);
+      final swing = math.sin(f.t * (0.8 + _r(k, 4) * 0.5) + _r(k, 5) * _tau) * 0.08;
+      final color = _colors[i % _colors.length];
+      c.save();
+      c.translate(x, 0);
+      c.rotate(swing);
+      c.drawLine(Offset.zero, Offset(0, length), ribbon);
+      c.translate(0, length + r + 4);
+      // A soft glow, the ball with a highlight, a band and the cap.
+      c.drawCircle(
+        Offset.zero,
+        r * 2.2,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [_alpha(color, f.dark ? 0.3 : 0.18), _alpha(color, 0)],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 2.2)),
+      );
+      c.drawCircle(
+        Offset.zero,
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.35, -0.4),
+            colors: [Color.lerp(color, _white, 0.55)!, color, Color.lerp(color, const Color(0xFF000000), 0.35)!],
+            stops: const [0, 0.55, 1],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
+      );
+      c.save();
+      c.clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)));
+      c.drawRect(Rect.fromLTRB(-r, -r * 0.12, r, r * 0.12), Paint()..color = _alpha(_white, 0.45));
+      c.restore();
+      c.drawRect(Rect.fromLTWH(-r * 0.28, -r - 4, r * 0.56, 5), Paint()..color = const Color(0xFFCBD5E1));
+      // The glint, sliding round the ball.
+      final a = f.t * 0.7 + _r(k, 6) * _tau;
+      final glint = Offset(math.cos(a), math.sin(a) * 0.6) * r * 0.55;
+      c.save();
+      c.translate(glint.dx, glint.dy);
+      Glyphs.sparkle(c, r * 0.35 * (0.6 + 0.4 * math.sin(f.t * 2.3 + k).abs()), _alpha(_white, 0.85), 0);
+      c.restore();
+      c.restore();
+    }
+  }
+}
+
+/// Wrapped presents along the bottom, each tied with a ribbon and a bow.
+class GiftRow extends SceneLayer {
+  const GiftRow();
+
+  static const _papers = [
+    Color(0xFF047857),
+    Color(0xFFBE123C),
+    Color(0xFF1D4ED8),
+    Color(0xFF7C3AED),
+    Color(0xFFB45309),
+  ];
+
+  @override
+  void paint(Canvas c, SceneFrame f) {
+    final n = (f.w / 64).round().clamp(5, 18);
+    final alpha = f.dark ? 0.85 : 0.9;
+    for (var i = 0; i < n; i++) {
+      final k = i + 8300;
+      final w = 26 + 22 * _r(k, 1);
+      final h = 20 + 20 * _r(k, 2);
+      final x = (i + 0.5) / n * f.w + (_r(k, 3) - 0.5) * 18;
+      final box = Rect.fromLTWH(x - w / 2, f.bottom - h, w, h);
+      final paper = _papers[i % _papers.length];
+      final ribbon = i.isEven ? _gold : const Color(0xFFF1F5F9);
+      c.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(3)), Paint()..color = _alpha(paper, alpha));
+      // A lid, a touch lighter.
+      c.drawRect(Rect.fromLTWH(box.left - 2, box.top, w + 4, 6), Paint()..color = _alpha(Color.lerp(paper, _white, 0.15)!, alpha));
+      final band = Paint()..color = _alpha(ribbon, alpha);
+      c.drawRect(Rect.fromLTWH(x - 3, box.top, 6, h), band);
+      c.drawRect(Rect.fromLTWH(box.left, box.top + h * 0.45, w, 5), band);
+      // The bow: two loops, nodding gently.
+      final nod = math.sin(f.t * 1.4 + k) * 0.12;
+      for (final side in const [-1.0, 1.0]) {
+        c.save();
+        c.translate(x, box.top);
+        c.rotate(side * (0.55 + nod));
+        c.drawOval(Rect.fromCenter(center: Offset(0, -6), width: 7, height: 12), band);
+        c.restore();
+      }
+      c.drawCircle(Offset(x, box.top), 3, band);
     }
   }
 }

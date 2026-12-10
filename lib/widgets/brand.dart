@@ -308,14 +308,26 @@ class _AuroraBackgroundState extends State<AuroraBackground> with SingleTickerPr
         ),
       );
     }
+    // A new scene (midnight on New Year's Eve, a new theme) fades in over
+    // the old one rather than replacing it at once.
+    Widget fade(Object key, Widget child) => AnimatedSwitcher(
+      duration: const Duration(milliseconds: 1400),
+      switchInCurve: Curves.easeInOut,
+      switchOutCurve: Curves.easeInOut,
+      layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: KeyedSubtree(key: ValueKey(key), child: child),
+    );
     return DecoratedBox(
       decoration: widget.festiveOnly && scene == null ? const BoxDecoration() : BoxDecoration(gradient: brand.wash),
       child: Stack(
         children: [
-          Positioned.fill(child: background),
+          Positioned.fill(child: fade(scene ?? (widget.festiveOnly ? 'none' : 'aurora'), background)),
           Positioned.fill(child: widget.child),
           Positioned.fill(
-            child: scene == null ? const SizedBox.shrink() : LiveSceneLayer(scene: scene, front: true),
+            child: fade(
+              scene ?? 'none',
+              scene == null ? const SizedBox.shrink() : LiveSceneLayer(scene: scene, front: true),
+            ),
           ),
         ],
       ),

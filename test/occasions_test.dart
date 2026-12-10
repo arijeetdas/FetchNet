@@ -4,6 +4,7 @@ import 'package:fetchnet/core/app_prefs.dart';
 import 'package:fetchnet/core/user_themes/user_theme.dart';
 import 'package:fetchnet/features/settings/themes_screen.dart';
 import 'package:fetchnet/core/app_services.dart';
+import 'package:fetchnet/core/occasions/occasion_wishes.dart';
 import 'package:fetchnet/core/occasions/occasions.dart';
 import 'package:fetchnet/core/occasions/panchang.dart';
 import 'package:fetchnet/core/theme.dart';
@@ -77,8 +78,25 @@ void main() {
       expect(calendar.on(DateTime(2027, 3, 8))!.occasion, Occasion.womensDay);
       expect(calendar.on(DateTime(2026, 12, 24))!.title, 'Christmas Eve');
       expect(calendar.on(DateTime(2026, 12, 25))!.title, 'Merry Christmas');
-      expect(calendar.on(DateTime(2026, 12, 26)), isNull);
       expect(calendar.on(DateTime(2026, 6, 10)), isNull);
+    });
+
+    test('the holidays (26–30 Dec), then the Eve counting down, then New Year', () {
+      for (var d = 26; d <= 30; d++) {
+        final day = calendar.on(DateTime(2026, 12, d))!;
+        expect(day.occasion, Occasion.holidays);
+        expect(day.look, OccasionLook.holidays);
+        expect(day.title, 'Happy Holidays');
+        expect(day.subtitle, contains('2027 in ${32 - d} days'));
+      }
+      final eve = calendar.on(DateTime(2026, 12, 31))!;
+      expect(eve.look, OccasionLook.newYearEve);
+      expect(eve.occasion, Occasion.newYear);
+      expect(calendar.on(DateTime(2027, 1, 1))!.look, OccasionLook.newYear);
+      // The Eve and the day share their colours: at midnight only the
+      // scene changes, its fireworks fading in.
+      expect(OccasionLook.newYearEve.spec, same(OccasionLook.newYear.spec));
+      expect(OccasionLook.newYearEve.scene, isNot(OccasionLook.newYear.scene));
     });
 
     test("each day of Valentine's Week has its own look", () {
@@ -137,6 +155,46 @@ void main() {
         '111th',
         '112th',
       ]);
+    });
+  });
+
+  group('Occasion greetings', () {
+    final calendar = OccasionCalendar();
+
+    test('every occasion day of the year gets one wish, its words its own', () {
+      for (var year = 2025; year <= 2080; year++) {
+        final wishes = OccasionWishes.upcoming(calendar, DateTime(year), days: DateTime(year, 12, 31).difference(DateTime(year)).inDays + 1);
+        final days = [
+          for (var day = DateTime.utc(year); day.year == year; day = day.add(const Duration(days: 1)))
+            if (calendar.on(day) != null) day,
+        ];
+        expect(wishes.map((w) => w.date), days, reason: '$year: one wish for each occasion day');
+        final bodies = wishes.map((w) => w.body).toList();
+        expect(bodies.toSet(), hasLength(bodies.length), reason: '$year: no two days say the same');
+        for (final w in wishes) {
+          expect(w.body, contains('FetchNet'), reason: '$w says FetchNet is celebrating');
+          expect(w.title, isNotEmpty);
+        }
+      }
+    });
+
+    test('a tithi on two days gets a second wish of its own (Shashthi, 2026)', () {
+      final first = OccasionWishes.upcoming(calendar, DateTime(2026, 10, 16), days: 2);
+      expect(first.map((w) => w.title), ['🌺 Shubho Maha Shashthi', '🌺 Shubho Maha Shashthi']);
+      expect(first[0].body, isNot(first[1].body));
+      expect(first[1].body, startsWith('Shashthi carries on today'));
+    });
+
+    test('New Year comes as the year turns; the rest in the morning', () {
+      final turn = OccasionWishes.upcoming(calendar, DateTime(2026, 12, 31), days: 2);
+      expect(turn.map((w) => (w.dayKey, w.hour)), [('2026-12-31', 9), ('2027-01-01', 0)]);
+      expect(turn[1].toMap(), {
+        'date': '2027-01-01',
+        'title': '🎉 Happy New Year 2027!',
+        'body': turn[1].body,
+        'hour': 0,
+        'minute': 0,
+      });
     });
   });
 
@@ -314,6 +372,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Happy New Year 2027'), findsOneWidget);
       expect(find.text('Wishing you a wonderful 2027'), findsOneWidget);
+    });
+
+    testWidgets("New Year's Eve shows its countdown line", (tester) async {
+      await tester.pumpWidget(
+        AppScope(
+          services: services,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const Scaffold(body: OccasionGreeting()),
+          ),
+        ),
+      );
+      // An Eve years away: more than a day to midnight, so the plain line
+      // (the ticking clock starts within the last day).
+      services.occasion.value = OccasionCalendar().on(DateTime(2030, 12, 31));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text("New Year's Eve"), findsOneWidget);
+      expect(find.text('Counting down to 2031'), findsOneWidget);
     });
   });
 

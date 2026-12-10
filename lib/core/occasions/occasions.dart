@@ -20,6 +20,7 @@ enum Occasion {
   childrensDay("Children's Day"),
   mensDay("Men's Day"),
   christmas('Christmas'),
+  holidays('Holidays'),
   // Lunar dates: worked out from the Moon each year (see [Panchang]).
   durgaPuja('Durga Puja'),
   diwali('Kali Puja and Diwali');
@@ -170,7 +171,7 @@ class OccasionCalendar {
         return make(OccasionLook.lamps, 'Bhoot Chaturdashi', 'Fourteen lamps for tonight · Kali Puja tomorrow');
       }
       if (day == kali) return make(OccasionLook.kaliPuja, 'Shubho Kali Puja', 'Choti Diwali · Diwali is tomorrow');
-      return make(OccasionLook.diwali, 'Happy Diwali', 'Shubho Deepavali · Lakshmi Puja tonight');
+      return make(OccasionLook.diwali, 'Happy Diwali', 'Shubho Deepavali');
     }
     // Diwali's evening first, Kali Puja's night the day after.
     if (day == eve) return make(OccasionLook.lamps, 'Choti Diwali', 'Light up tonight · Diwali is tomorrow');
@@ -185,8 +186,21 @@ class OccasionCalendar {
     OccasionDay make(Occasion occasion, OccasionLook look, String title, String subtitle) =>
         OccasionDay(occasion: occasion, look: look, title: title, subtitle: subtitle, date: day);
     switch ((day.month, day.day)) {
+      // The holiday week, then the Eve's countdown, then New Year's Day.
+      case (12, final d) when d >= 26 && d <= 30:
+        final left = 32 - d; // Days to 1 January.
+        return make(
+          Occasion.holidays,
+          OccasionLook.holidays,
+          'Happy Holidays',
+          switch (d) {
+            26 => 'The holiday week is here · ${y + 1} in $left days',
+            30 => "New Year's Eve is tomorrow · ${y + 1} in $left days",
+            _ => '${y + 1} in $left days',
+          },
+        );
       case (12, 31):
-        return make(Occasion.newYear, OccasionLook.newYear, "New Year's Eve", 'Counting down to ${y + 1}');
+        return make(Occasion.newYear, OccasionLook.newYearEve, "New Year's Eve", 'Counting down to ${y + 1}');
       case (1, 1):
         return make(Occasion.newYear, OccasionLook.newYear, 'Happy New Year $y', 'Wishing you a wonderful $y');
       case (1, 26):

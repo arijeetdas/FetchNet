@@ -37,6 +37,26 @@ class NativeBridge {
     }
   }
 
+  static bool get isAndroid => _isAndroid;
+
+  /// The occasion wishes to show on their days (see OccasionWish.toMap);
+  /// Android keeps them and shows each one on its day, even after a reboot.
+  /// An empty list clears them.
+  static Future<void> planOccasionWishes(List<Map<String, Object>> wishes) async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod('planOccasionWishes', {'wishes': wishes});
+    } catch (_) {}
+  }
+
+  /// Debug: shows one occasion wish now.
+  static Future<void> showOccasionWish(Map<String, Object> wish) async {
+    if (!_isAndroid) return;
+    try {
+      await _channel.invokeMethod('showOccasionWish', {'wish': wish});
+    } catch (_) {}
+  }
+
   /// Requests `storage` (Android 10 and older) or `notifications` (Android
   /// 13+). Returns true when granted or not needed.
   static Future<bool> requestPermission(String name) async {

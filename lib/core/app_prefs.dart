@@ -28,6 +28,7 @@ class AppPrefs {
   static const _kUserTheme = 'settings.user_theme';
   static const _kAutoUpdateEngine = 'settings.auto_update_engine';
   static const _kShowAnimations = 'settings.show_animations';
+  static const _kOccasionGreetings = 'settings.occasion_greetings';
   static const _kLiquidGlass = 'settings.liquid_glass';
   static const _kGlassOpacity = 'settings.glass_opacity';
   static const _kGlassReflection = 'settings.glass_reflection';
@@ -122,6 +123,11 @@ class AppPrefs {
 
   bool get showAnimations => _prefs.getBool(_kShowAnimations) ?? true;
   Future<void> setShowAnimations(bool value) => _prefs.setBool(_kShowAnimations, value);
+
+  /// Settings → Occasion greetings (Android): a notification on each
+  /// occasion day FetchNet celebrates.
+  bool get occasionGreetings => _prefs.getBool(_kOccasionGreetings) ?? true;
+  Future<void> setOccasionGreetings(bool value) => _prefs.setBool(_kOccasionGreetings, value);
 
   /// Settings → Liquid Glass: Apple's glass for the navigation, dialogs,
   /// sheets, menus and controls (off: FetchNet's own look).

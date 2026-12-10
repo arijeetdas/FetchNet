@@ -90,9 +90,6 @@ class _LiveSceneLayerState extends State<LiveSceneLayer> with SingleTickerProvid
               still: _still,
               dark: Theme.of(context).brightness == Brightness.dark,
               brand: context.brand,
-              // The page's bottom inset (the floating nav bar on phones):
-              // the ground (lamps, grass, snow) stands just above it.
-              ground: MediaQuery.paddingOf(context).bottom,
             ),
           ),
         ),
@@ -108,7 +105,6 @@ class _ScenePainter extends CustomPainter {
     required this.still,
     required this.dark,
     required this.brand,
-    required this.ground,
   }) : super(repaint: still ? null : time);
 
   final List<SceneLayer> layers;
@@ -116,9 +112,6 @@ class _ScenePainter extends CustomPainter {
   final bool still;
   final bool dark;
   final BrandPalette brand;
-
-  /// The page's bottom inset.
-  final double ground;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -129,7 +122,7 @@ class _ScenePainter extends CustomPainter {
       size: size,
       dark: dark,
       brand: brand,
-      bottom: math.max(0, size.height - ground),
+      bottom: size.height,
     );
     for (final layer in layers) {
       layer.paint(canvas, frame);
@@ -138,7 +131,7 @@ class _ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ScenePainter old) =>
-      old.layers != layers || old.still != still || old.dark != dark || old.brand != brand || old.ground != ground;
+      old.layers != layers || old.still != still || old.dark != dark || old.brand != brand;
 }
 
 /// The layers of [key]'s scene: an occasion's or a user theme's.
@@ -164,8 +157,9 @@ class SceneFrame {
   final bool dark;
   final BrandPalette brand;
 
-  /// Where the ground is: the bottom of what the page shows (above a
-  /// floating nav bar).
+  /// Where the ground is: the bottom of the screen. On phones it lies under
+  /// the floating nav bar, so ground scenery peeks out around the bar rather
+  /// than standing on it, over the page.
   final double bottom;
 
   double get w => size.width;
@@ -184,7 +178,7 @@ class _Scene {
   final List<SceneLayer> back;
 
   /// Along the bottom, over the page (behind the page it would be hidden by
-  /// the cards and the nav bar): lamps, grass, snow.
+  /// the cards) but under the nav bar: lamps, grass, snow.
   final List<SceneLayer> ground;
 
   /// Over the page.

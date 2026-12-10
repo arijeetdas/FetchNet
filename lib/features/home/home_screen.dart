@@ -312,6 +312,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _clear() {
     _controller.clear();
+    // A link still being read stops too: its yt-dlp would otherwise run on
+    // unseen (for ever, on a network that never answers).
+    _requestToken++;
+    _services.fetcher.cancel();
     _services.gallery.cancel();
     setState(() {
       _phase = _Phase.idle;

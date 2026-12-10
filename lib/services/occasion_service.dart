@@ -38,8 +38,19 @@ class OccasionService extends ValueNotifier<OccasionDay?> {
     // Widget tests see an ordinary day, whatever day they run on (a test
     // that wants an occasion passes its own clock).
     if (!kIsWeb && Platform.environment['FLUTTER_TEST'] == 'true') return DateTime(2026, 6, 10);
-    return DateTime.now();
+    return now();
   }
+
+  /// `flutter run --dart-define=FETCHNET_DEMO=newyear` plays the year's end
+  /// on a debug clock: Christmas Eve and Day, the holidays, then New Year's
+  /// Eve at 23:59:30, counting down to a real midnight (debug builds only).
+  static const _demo = String.fromEnvironment('FETCHNET_DEMO');
+
+  /// How far the demo has moved the clock.
+  static Duration _demoOffset = Duration.zero;
+
+  /// The time the occasions go by: the real time (or the demo's, in debug).
+  static DateTime now() => DateTime.now().add(_demoOffset);
 
   /// `flutter run --dart-define=FETCHNET_TOUR=10` shows one day of every
   /// look in turn, 10 seconds each (debug builds only).
@@ -56,12 +67,27 @@ class OccasionService extends ValueNotifier<OccasionDay?> {
   /// Where the debug preview is in [previewDays]; -1: showing today.
   int _preview = -1;
 
+  /// Called once started and whenever the website's corrections change the
+  /// dates: the occasion notifications are planned again from [calendar].
+  VoidCallback? onCalendarChanged;
+
+  /// The calendar in use (with the website's corrections).
+  OccasionCalendar get calendar => _calendar;
+
+  /// Today, as the occasions see it (a debug preview date, if one is set).
+  DateTime get today => _clock();
+
+  /// Debug builds run with `FETCHNET_DATE` or `FETCHNET_TOUR`: the dates
+  /// shown aren't the real ones, so nothing real is planned from them.
+  static bool get previewing => kDebugMode && (_previewDate.isNotEmpty || _tourSeconds > 0 || _demo.isNotEmpty);
+
   /// Starts the midnight timer and fetches the corrections (once a day).
   void start() {
     if (_started) return;
     _started = true;
     _scheduleMidnight();
     _lifecycle = AppLifecycleListener(onResume: refresh);
+    onCalendarChanged?.call();
     unawaited(_fetch());
     if (kDebugMode) {
       // Ctrl+Alt+→ / ← step through the looks, Ctrl+Alt+0 goes back to today.
@@ -70,6 +96,7 @@ class OccasionService extends ValueNotifier<OccasionDay?> {
         previewStep(1);
         _tour = Timer.periodic(Duration(seconds: _tourSeconds), (_) => previewStep(1));
       }
+      if (_demo == 'newyear') unawaited(_newYearDemo());
     }
   }
 
@@ -113,6 +140,26 @@ class OccasionService extends ValueNotifier<OccasionDay?> {
     _preview = ((_preview < 0 && delta < 0 ? 0 : _preview) + delta) % days.length;
     value = days[_preview];
     debugPrint('Occasion preview ${_preview + 1}/${days.length}: ${value!.look.name} · ${value!.title} · ${value!.subtitle}');
+  }
+
+  /// Debug builds: the year's end on a moving clock (see [_demo]). Each
+  /// step sets the clock and looks at the date again; the last leaves it at
+  /// 23:59:30 on New Year's Eve, so midnight (and the New Year) comes by
+  /// itself, the way it will for real.
+  Future<void> _newYearDemo() async {
+    final y = DateTime.now().year;
+    final steps = [
+      (DateTime(y, 12, 24, 10), 12),
+      (DateTime(y, 12, 25, 10), 12),
+      for (var d = 26; d <= 30; d++) (DateTime(y, 12, d, 10), d == 26 ? 10 : 5),
+      (DateTime(y, 12, 31, 23, 59, 30), 0),
+    ];
+    for (final (at, seconds) in steps) {
+      _demoOffset = at.difference(DateTime.now());
+      refresh();
+      debugPrint('Occasion demo: ${at.toString().substring(0, 19)} · ${value?.title} · ${value?.subtitle}');
+      if (seconds > 0) await Future<void>.delayed(Duration(seconds: seconds));
+    }
   }
 
   /// Debug builds: back to today's occasion.
@@ -182,6 +229,7 @@ class OccasionService extends ValueNotifier<OccasionDay?> {
     await _prefs.setString(_kCache, body);
     _calendar = OccasionCalendar(overrides: overrides);
     refresh();
+    onCalendarChanged?.call();
   }
 
   @override

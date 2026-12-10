@@ -18,6 +18,43 @@ Versions follow `version: <name>+<build>` in `pubspec.yaml`.
 
 ---
 
+## 🚀 v1.3.6 — 2026-12-10
+
+> **Build 13** · A holiday look and a New Year's Eve countdown, occasion greetings on Android, themes right in Settings, and links that no longer get stuck on broken IPv6.
+
+### 🆕 New
+
+- 🎁 **A holiday look from 26 to 30 December**: baubles, presents and slow snow in frosted emerald and silver, counting the days to the new year.
+- ⏳ **A New Year's Eve countdown**: a calm starry night with a clock on Home ticking down to midnight, then the fireworks fade in for New Year's Day.
+
+#### 🤖 Android
+
+- 🔔 **Occasion greetings**: a notification on each festival and special day FetchNet celebrates, with different words every day. Turn them off in Settings → Appearance.
+
+### 🛠️ Improved
+
+- 🌅 **Smoother theme changes**: a new look fades in over the old one, at midnight or when you pick a theme.
+- 🎨 **Pick a theme straight from Settings**: three themes sit under System, Light and Dark, each with a live preview. A theme you chose from the full list shows second. Themes still opens them all.
+
+### 🐞 Fixed
+
+- 🧹 **Clearing the link box stops the lookup**: a link still being read no longer keeps working out of sight.
+- 🌨️ **Theme scenery no longer sits on top of the phone's nav bar**: snow banks, leaf piles and the like now rest at the bottom of the screen, behind the bar.
+- 🔔 **Toasts match your theme**: in dark, they take the theme's own colour instead of FetchNet's violet.
+- 🇮🇳 **Independence Day kites are all Indian flags**: saffron, white and green, with the Ashoka Chakra.
+- 🪔 **Diwali's greeting** no longer says "Lakshmi Puja tonight".
+
+#### 🤖 Android
+
+- 🌐 **Links no longer get stuck on "Reading link" on networks with broken IPv6**: when IPv6 doesn't work on a network (some routers and beta phone updates), FetchNet uses IPv4 instead, the way your browser does. Downloads use it too.
+
+### 🧰 Under the hood
+
+- 🫧 Liquid Glass updated to liquid_glass_widgets 1.27.0: smoother, lighter glass on Android (Vulkan rendering and memory fixes, faster startup), glass that stays put while pages fade, and about half the GPU memory for light-mode glass lists.
+- 🧪 Android test builds install as their own app, FetchNet Beta, beside FetchNet, so testing never touches your real app or its data.
+
+---
+
 ## 🚀 v1.3.5 — 2026-12-10
 
 > **Build 12** · New themes to choose from, much faster YouTube links on Android, and a fix for the Engines page.

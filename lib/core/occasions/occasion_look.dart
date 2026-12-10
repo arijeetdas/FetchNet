@@ -29,30 +29,35 @@ enum OccasionScene {
   diwali,
   balloons,
   bokeh,
+  holidays,
+  countdown,
 }
+
+/// New Year's colours: gold on midnight blue. The Eve and the day share
+/// them, so at midnight only the scene changes (the fireworks begin).
+const _newYearSpec = BrandSpec(
+  deep: Color(0xFF451A03),
+  base: Color(0xFF78350F),
+  bright: Color(0xFFB45309),
+  mid: Color(0xFF92400E),
+  hot: Color(0xFFA16207),
+  soft: Color(0xFFFDE68A),
+  primaryLight: Color(0xFF92400E),
+  primaryDark: Color(0xFFFCD34D),
+  secondaryLight: Color(0xFF1D4ED8),
+  secondaryDark: Color(0xFF93C5FD),
+  hue: 228,
+  saturation: 0.75,
+  blobs: [Color(0xFFF59E0B), Color(0xFF6366F1), Color(0xFFEC4899)],
+);
 
 /// What each occasion day looks like: its colours and its scene. Occasion
 /// themes are dark only (the app is dark while one is on). Listed in
 /// `docs/THEMES.md`.
 enum OccasionLook implements Look {
-  newYear(
-    BrandSpec(
-      deep: Color(0xFF451A03),
-      base: Color(0xFF78350F),
-      bright: Color(0xFFB45309),
-      mid: Color(0xFF92400E),
-      hot: Color(0xFFA16207),
-      soft: Color(0xFFFDE68A),
-      primaryLight: Color(0xFF92400E),
-      primaryDark: Color(0xFFFCD34D),
-      secondaryLight: Color(0xFF1D4ED8),
-      secondaryDark: Color(0xFF93C5FD),
-      hue: 228,
-      saturation: 0.75,
-      blobs: [Color(0xFFF59E0B), Color(0xFF6366F1), Color(0xFFEC4899)],
-    ),
-    OccasionScene.fireworks,
-  ),
+  newYear(_newYearSpec, OccasionScene.fireworks),
+  // New Year's Eve: the same colours, a calm starry night counting down.
+  newYearEve(_newYearSpec, OccasionScene.countdown),
   republicDay(
     BrandSpec(
       deep: Color(0xFF172554),
@@ -410,6 +415,25 @@ enum OccasionLook implements Look {
       blobs: [Color(0xFF16A34A), Color(0xFFDC2626), Color(0xFFF59E0B)],
     ),
     OccasionScene.snow,
+  ),
+  // 26–30 December: frosted emerald and silver.
+  holidays(
+    BrandSpec(
+      deep: Color(0xFF022C22),
+      base: Color(0xFF065F46),
+      bright: Color(0xFF047857),
+      mid: Color(0xFF0F766E),
+      hot: Color(0xFF0E7490),
+      soft: Color(0xFFD1FAE5),
+      primaryLight: Color(0xFF047857),
+      primaryDark: Color(0xFF6EE7B7),
+      secondaryLight: Color(0xFF475569),
+      secondaryDark: Color(0xFFE2E8F0),
+      hue: 165,
+      saturation: 0.6,
+      blobs: [Color(0xFF10B981), Color(0xFF38BDF8), Color(0xFFE2E8F0)],
+    ),
+    OccasionScene.holidays,
   );
 
   const OccasionLook(this.spec, this.scene);

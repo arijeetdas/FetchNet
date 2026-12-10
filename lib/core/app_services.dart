@@ -13,6 +13,7 @@ import '../services/history_store.dart';
 import '../services/creator_settings.dart';
 import '../services/lyrics_service.dart';
 import '../services/occasion_service.dart';
+import 'occasions/occasion_wishes.dart';
 import '../services/sites_service.dart';
 import '../services/storage_service.dart';
 import '../services/app_updater.dart';
@@ -47,6 +48,7 @@ class AppServices {
   })  : themeMode = ValueNotifier(prefs.themeMode),
         userTheme = ValueNotifier(prefs.userTheme),
         showAnimations = ValueNotifier(prefs.showAnimations),
+        occasionGreetings = ValueNotifier(prefs.occasionGreetings),
         liquidGlass = ValueNotifier(prefs.liquidGlass),
         glassTuning = ValueNotifier(prefs.glassTuning);
 
@@ -140,7 +142,35 @@ class AppServices {
 
   /// Today's occasion (Christmas, Durga Puja…): its colours, live wallpaper
   /// and greeting. Not a setting: it comes and goes with its days.
-  late final OccasionService occasion = OccasionService(prefs.store);
+  late final OccasionService occasion = OccasionService(prefs.store)..onCalendarChanged = _planOccasionGreetings;
+
+  /// Settings → Occasion greetings (Android): a notification on each
+  /// occasion day.
+  final ValueNotifier<bool> occasionGreetings;
+
+  Future<void> setOccasionGreetings(bool value) async {
+    occasionGreetings.value = value;
+    await prefs.setOccasionGreetings(value);
+    if (value) await NativeBridge.requestPermission('notifications');
+    _planOccasionGreetings();
+  }
+
+  /// Hands Android the year's occasion wishes, which it shows on their
+  /// days even when FetchNet isn't open (or none, when they're off).
+  void _planOccasionGreetings() {
+    if (!NativeBridge.isAndroid) return;
+    if (OccasionService.previewing) {
+      // Debug date preview: show that day's wish now instead, and leave
+      // the real plan as it is.
+      final day = occasion.calendar.on(occasion.today);
+      if (day != null && occasionGreetings.value) {
+        unawaited(NativeBridge.showOccasionWish(OccasionWishes.of(day).toMap()));
+      }
+      return;
+    }
+    final wishes = occasionGreetings.value ? OccasionWishes.upcoming(occasion.calendar, occasion.today) : const <OccasionWish>[];
+    unawaited(NativeBridge.planOccasionWishes([for (final w in wishes) w.toMap()]));
+  }
 
   /// Settings → Themes: the theme the user chose (FetchNet violet by
   /// default). Worn whenever no occasion is on.

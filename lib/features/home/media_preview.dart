@@ -485,12 +485,36 @@ class _ZoomablePictureState extends State<_ZoomablePicture> with SingleTickerPro
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _resolveSize();
+  }
+
+  @override
+  void didUpdateWidget(_ZoomablePicture oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.filePath != widget.item.filePath || oldWidget.item.url != widget.item.url) {
+      if (_listener != null) _stream?.removeListener(_listener!);
+      _stream = null;
+      _listener = null;
+      _resolveSize();
+    }
+  }
+
+  void _resolveSize() {
     // Reads the picture's size for the header.
     final provider = _provider;
     if (provider == null || _stream != null) return;
     _stream = provider.resolve(createLocalImageConfiguration(context));
-    _listener = ImageStreamListener((info, _) {
-      widget.onSize(Size(info.image.width.toDouble(), info.image.height.toDouble()));
+    _listener = ImageStreamListener((info, sync) {
+      final size = Size(info.image.width.toDouble(), info.image.height.toDouble());
+      // Cached images call back synchronously during build; defer setState so
+      // opening a visible thumbnail doesn't throw and blank the preview.
+      if (sync) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onSize(size);
+        });
+      } else if (mounted) {
+        widget.onSize(size);
+      }
     }, onError: (_, _) {});
     _stream!.addListener(_listener!);
   }

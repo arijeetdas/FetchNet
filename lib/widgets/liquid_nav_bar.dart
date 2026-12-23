@@ -132,7 +132,10 @@ class _LiquidNavBarState extends State<LiquidNavBar> with SingleTickerProviderSt
         child: Container(
           height: LiquidNavBar.height,
           decoration: BoxDecoration(
-            color: (dark ? const Color(0xFF1A1229) : Colors.white).withValues(alpha: dark ? 0.62 : 0.68),
+            // The theme's own surfaces (retinted for an occasion or a user
+            // theme), so the bar never keeps FetchNet violet's tint.
+            color: (dark ? scheme.surfaceContainerLow : scheme.surfaceContainerLowest)
+                .withValues(alpha: dark ? 0.62 : 0.68),
             borderRadius: BorderRadius.circular(30),
             border: Border.all(color: Colors.white.withValues(alpha: dark ? 0.10 : 0.65)),
           ),

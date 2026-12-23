@@ -11,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_services.dart';
 import '../../core/format.dart';
+import '../../core/looks/look.dart';
+import '../../core/theme.dart' show AppTheme;
 import '../../core/platform/device_environment.dart';
 import '../../core/platform/native_bridge.dart';
 import '../../core/platform/pip.dart';
@@ -471,9 +473,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     showKitSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       barrierColor: Colors.black38,
       constraints: const BoxConstraints(maxWidth: 560),
+      // The kit draws the panel (with Liquid Glass, the glass is it).
+      panel: _PlayerMenu.panelColor(AppScope.of(context).activeLook),
       builder: (_) => _PlayerMenu(state: this, initial: page),
     ).whenComplete(_scheduleHide);
   }
@@ -1217,6 +1220,15 @@ class _PlayerMenu extends StatefulWidget {
   final _VideoPlayerScreenState state;
   final _MenuPage initial;
 
+  /// The panel's near-black, turned to the hue of the theme being worn
+  /// (FetchNet violet's own on ordinary days).
+  static Color panelColor(Look? look) {
+    const violet = Color(0xF2161320);
+    if (look == null) return violet;
+    final s = look.spec;
+    return AppTheme.retint(violet, s.hue, s.saturation);
+  }
+
   @override
   State<_PlayerMenu> createState() => _PlayerMenuState();
 }
@@ -1237,44 +1249,39 @@ class _PlayerMenuState extends State<_PlayerMenu> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(10, 0, 10, 10 + media.padding.bottom),
-      child: Material(
-        color: const Color(0xF2161320),
-        borderRadius: BorderRadius.circular(28),
-        clipBehavior: Clip.antiAlias,
-        child: Theme(
-          data: ThemeData(
-            brightness: Brightness.dark,
-            colorScheme: ColorScheme.fromSeed(seedColor: context.brand.bright, brightness: Brightness.dark),
-            textTheme: Theme.of(context).textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white),
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: media.size.height * 0.8),
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.bottomCenter,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                transitionBuilder: (child, a) => FadeTransition(
-                  opacity: a,
-                  child: SlideTransition(
-                    position: Tween(begin: const Offset(0.04, 0), end: Offset.zero).animate(a),
-                    child: child,
-                  ),
-                ),
-                child: SingleChildScrollView(
-                  key: ValueKey(_page),
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-                  child: switch (_page) {
-                    _MenuPage.main => _main(context),
-                    _MenuPage.subtitles => _subtitles(context),
-                    _MenuPage.audio => _audio(context),
-                    _MenuPage.info => _info(context),
-                  },
-                ),
+    // Always dark, in the colours of the theme being worn: the app's own
+    // dark theme, so the panel's widgets get the theme's palette too (a bare
+    // ThemeData has none, and `context.brand` fell back to FetchNet violet).
+    // The panel itself is drawn by showKitSheet (see _openMenu).
+    final dark = AppTheme.dark(AppScope.of(context).activeLook);
+    return Theme(
+      data: dark.copyWith(
+        textTheme: dark.textTheme.apply(bodyColor: Colors.white, displayColor: Colors.white),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: media.size.height * 0.8),
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.bottomCenter,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0.04, 0), end: Offset.zero).animate(a),
+                child: child,
               ),
+            ),
+            child: SingleChildScrollView(
+              key: ValueKey(_page),
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+              child: switch (_page) {
+                _MenuPage.main => _main(context),
+                _MenuPage.subtitles => _subtitles(context),
+                _MenuPage.audio => _audio(context),
+                _MenuPage.info => _info(context),
+              },
             ),
           ),
         ),

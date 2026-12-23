@@ -194,62 +194,66 @@ class _RenameDialogState extends State<_RenameDialog> {
           Expanded(child: Text(_numbered ? 'Name the files' : 'Name your file')),
         ],
       ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 320, maxWidth: 480),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              _numbered
-                  ? 'Saved to ${AppScope.of(context).storage.shortName()} as ${widget.option.label}${widget.option.detail != null ? ' (${widget.option.detail})' : ''}, '
-                      'numbered (name 1, name 2, …) straight into its Images, Audio and Video folders.'
-                  : 'Saved to ${AppScope.of(context).storage.shortName(widget.option.kind)} as '
-                      '${widget.option.label}${widget.option.detail != null ? ' (${widget.option.detail})' : ''}.',
-              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            if (_copies.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _SavedBefore(entry: _copies.first, kind: widget.option.kind),
+      // Scrolls when the keyboard leaves too little room (a "saved before"
+      // note and a name error take some).
+      content: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 320, maxWidth: 480),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                _numbered
+                    ? 'Saved to ${AppScope.of(context).storage.shortName()} as ${widget.option.label}${widget.option.detail != null ? ' (${widget.option.detail})' : ''}, '
+                        'numbered (name 1, name 2, …) straight into its Images, Audio and Video folders.'
+                    : 'Saved to ${AppScope.of(context).storage.shortName(widget.option.kind)} as '
+                        '${widget.option.label}${widget.option.detail != null ? ' (${widget.option.detail})' : ''}.',
+                style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              if (_copies.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _SavedBefore(entry: _copies.first, kind: widget.option.kind),
+              ],
+              const SizedBox(height: 16),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                maxLength: 120,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  labelText: _numbered ? 'File names' : 'File name',
+                  hintText: 'Leave empty for a random name',
+                  errorText: _error,
+                  errorMaxLines: 4,
+                  suffixText: _numbered
+                      ? ' 1, 2, …'
+                      : widget.option.extension.isEmpty
+                      ? null
+                      : '.${widget.option.extension}',
+                  suffixIcon: IconButton(
+                    tooltip: 'Random name',
+                    icon: const Icon(Icons.casino_rounded),
+                    onPressed: _randomize,
+                  ),
+                ),
+              ),
+              if (_suggestion != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ActionChip(
+                    avatar: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                    label: Text('Use "$_suggestion"'),
+                    onPressed: () {
+                      final s = _suggestion!;
+                      _controller.text = s;
+                      Navigator.pop(context, s);
+                    },
+                  ),
+                ),
             ],
-            const SizedBox(height: 16),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              maxLength: 120,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                labelText: _numbered ? 'File names' : 'File name',
-                hintText: 'Leave empty for a random name',
-                errorText: _error,
-                errorMaxLines: 4,
-                suffixText: _numbered
-                    ? ' 1, 2, …'
-                    : widget.option.extension.isEmpty
-                    ? null
-                    : '.${widget.option.extension}',
-                suffixIcon: IconButton(
-                  tooltip: 'Random name',
-                  icon: const Icon(Icons.casino_rounded),
-                  onPressed: _randomize,
-                ),
-              ),
-            ),
-            if (_suggestion != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: ActionChip(
-                  avatar: const Icon(Icons.auto_fix_high_rounded, size: 18),
-                  label: Text('Use "$_suggestion"'),
-                  onPressed: () {
-                    final s = _suggestion!;
-                    _controller.text = s;
-                    Navigator.pop(context, s);
-                  },
-                ),
-              ),
-          ],
+          ),
         ),
       ),
       actions: [

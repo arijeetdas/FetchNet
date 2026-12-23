@@ -20,7 +20,9 @@ Future<T?> showFetchNetDialog<T>({
     barrierLabel: 'Dialog',
     barrierColor: Colors.black.withValues(alpha: 0.5),
     transitionDuration: const Duration(milliseconds: 300),
-    pageBuilder: (context, anim1, anim2) => PopScope(canPop: !lockBack, child: builder(context)),
+    // Over a web page (Browser Mode), its glass is frosted almost solid.
+    pageBuilder: (route, anim1, anim2) =>
+        NativeBackdrop.carry(context, PopScope(canPop: !lockBack, child: Builder(builder: builder))),
     transitionBuilder: (context, anim1, anim2, child) {
       final curve = CurvedAnimation(parent: anim1, curve: Curves.easeOutBack);
       return Stack(

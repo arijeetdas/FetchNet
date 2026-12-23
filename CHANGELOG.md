@@ -18,6 +18,47 @@ Versions follow `version: <name>+<build>` in `pubspec.yaml`.
 
 ---
 
+## 🚀 v1.3.7 — 2026-12-24
+
+> **Build 14** · A new Browser Mode: tabs, a start page with your search engine, ads paused per site, and a lot more when you long-press.
+
+### ✨ Highlights
+
+- 🧭 **Browser Mode, rebuilt**: tabs, a start page with your search engine's logo and a big search box, bookmarks, history and find in page. DuckDuckGo is the search engine unless you pick another.
+
+### 🆕 New
+
+- 🗂️ **Tabs**: open as many as you like, switch between them in a grid with previews, and reopen one you closed. They're still there the next time you open Browser Mode, even after a restart. On wide screens they sit in a row above the address bar.
+- 🔎 **Choose your search engine** in Settings → Browser: DuckDuckGo, Google, Bing, Brave Search, Startpage, Ecosia, or any site's search page. Suggestions appear as you type, from your bookmarks, your history and the search engine.
+- 🏠 **A start page for new tabs**: your search engine's full logo (in its light or dark version), a search box, the sites you pinned on Home, your bookmarks and the pages you visited last. New tabs can open a blank page or a page of your choice instead.
+- 🛡️ **Ads, one site at a time**: the shield in the address bar shows how many ads were blocked, and pauses blocking on that site for the tab, or always allows that site.
+- 👆 **Much more on long-press**: open links in a new or background tab, send a link to FetchNet, copy a link's text, share it, open a picture in a new tab, or search for the picture with Google Lens, Bing or Yandex. Select text to search for it.
+- 🔖 **Bookmarks and history**, with search, and Clear browsing data in Settings → Browser. There's no private mode: every visit goes in the history.
+- 📲 **"Open in app?"**: a link an installed app opens (the Play Store, Maps, WhatsApp, Telegram…) asks first, like Chrome. Open takes you to the app; Stay keeps it in the browser.
+- 🖥️ **Desktop view that fits**: pages show their computer layout zoomed out to the screen, and you can pinch to zoom.
+
+### 🛠️ Improved
+
+- ⬇️ **One button for downloads in the browser**: the round button in the toolbar shows how much was found on the page, and sends the page to FetchNet.
+- 🪟 **Pop-ups from a site's own links open in a new tab** instead of replacing the page.
+
+#### 🤖 Android
+
+- ⚡ **Pages load much faster in Browser Mode**: blocking ads no longer asks each site about every picture, script and file before loading it.
+- 🫧 **Real Liquid Glass over web pages**: the browser's pop-ups bend and blur the page behind them, menus stay readable, and Back closes a glass menu instead of the browser.
+
+### 🐞 Fixed
+
+- 🎨 **The floating nav bar matches your theme**: in dark, it no longer keeps a hint of FetchNet's violet.
+- 🎬 **The video player's menu matches your theme**: its buttons, tiles and background take the theme's colours.
+- 🫧 **Player menus with Liquid Glass**: the music and video player menus are glass, instead of a panel inside a glass frame.
+- 💬 **Tidier pop-ups**: the icon, title and message sit centred with the buttons side by side, in Liquid Glass and Material, and a pop-up with a text box no longer gets squeezed by the keyboard.
+- ✏️ **Naming a download** no longer overflows when the keyboard is open and the name is taken.
+- 🎵 **YouTube Music links stay YouTube Music in History**: fetching a `music.youtube.com` link again from History keeps it as YouTube Music instead of turning it into `youtube.com`.
+- 🖼️ **Tapping a thumbnail no longer makes it disappear**: opening a cached thumbnail in the full-screen preview no longer blanks out the picture.
+
+---
+
 ## 🚀 v1.3.6 — 2026-12-10
 
 > **Build 13** · A holiday look and a New Year's Eve countdown, occasion greetings on Android, themes right in Settings, and links that no longer get stuck on broken IPv6.

@@ -188,14 +188,7 @@ class ExtraSettings extends ChangeNotifier {
   Future<void> setKeepLyricsFile(bool keep) =>
       setLyricsMode(!mergeLyrics ? SubtitleMode.file : (keep ? SubtitleMode.both : SubtitleMode.embed));
 
-  // ───── Browser Mode ─────
-
-  static const _kBlockAds = 'extra.browser.block_ads';
-
-  /// Browser Mode blocks ads, trackers and pop-ups of the sites it opens.
-  bool get blockAds => _prefs.getBool(_kBlockAds) ?? true;
-
-  Future<void> setBlockAds(bool v) => _set(() => _prefs.setBool(_kBlockAds, v));
+  // Browser Mode's settings (ad blocking included) are in BrowserSettings.
 
   static const _kClipboardLast = 'extra.clipboard.last_offered';
 

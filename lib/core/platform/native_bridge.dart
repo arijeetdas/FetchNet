@@ -131,6 +131,35 @@ class NativeBridge {
     }
   }
 
+  /// The installed app (Android) that opens [url], for Browser Mode's "Open
+  /// in app?": `null` when none does (a web page no app claims, or not
+  /// Android).
+  static Future<LinkApp?> linkApp(String url) async {
+    if (!_isAndroid) return null;
+    try {
+      final m = await _channel.invokeMapMethod<String, dynamic>('linkApp', {'url': url});
+      if (m == null) return null;
+      return LinkApp(
+        label: m['label'] as String?,
+        package: m['package'] as String?,
+        icon: m['icon'] as Uint8List?,
+        fallback: m['fallback'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens [url] in [package] (or any app but a browser); false if none did.
+  static Future<bool> openLinkInApp(String url, {String? package}) async {
+    if (!_isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openLinkInApp', {'url': url, 'package': package}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Opens the Android share sheet for a piece of text (e.g. a link).
   static Future<bool> shareText(String text, {String? subject}) async {
     if (!_isAndroid) return false;
@@ -286,4 +315,24 @@ class NativeBridge {
       return null;
     }
   }
+}
+
+/// An app that opens a link (see [NativeBridge.linkApp]).
+@immutable
+class LinkApp {
+  const LinkApp({this.label, this.package, this.icon, this.fallback});
+
+  /// Its name; `null` when the link is for an app that can't be seen (it
+  /// may still open, or not be installed).
+  final String? label;
+  final String? package;
+
+  /// Its icon (PNG).
+  final Uint8List? icon;
+
+  /// A non-web link's page to show instead when no app opens it.
+  final String? fallback;
+
+  /// An app was found for the link.
+  bool get found => label != null;
 }

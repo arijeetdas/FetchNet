@@ -4,26 +4,39 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_services.dart';
 import '../../core/format.dart';
+import '../../core/platform/native_bridge.dart';
 import '../../models/media_info.dart';
+import '../../services/browser_settings.dart';
 import '../../services/storage_service.dart';
 import '../../services/web_session.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/brand.dart';
 import '../home/rename_dialog.dart';
 import '../home/sites_panel.dart';
+import '../settings/browser_settings_screen.dart';
+import '../shell/home_shell.dart' show Breakpoints;
 import '../youtube/youtube_screen.dart';
 import 'ad_blocker.dart';
+import 'browser_chrome.dart';
 import 'browser_files.dart';
+import 'browser_library_screen.dart';
+import 'browser_tab.dart';
 import 'media_sniffer.dart';
 import 'page_hooks.dart';
+import 'start_page.dart';
+import 'tab_switcher.dart';
 import '../../ui_kit/kit.dart';
+
+part 'browser_downloads.dart';
+part 'browser_sheets.dart';
 
 /// What Browser Mode hands back to Home.
 class BrowserGrab {
@@ -48,12 +61,19 @@ class BrowserGrab {
   final bool audio;
 }
 
+/// FetchNet's browser: tabs, a start page with the search engine's logo,
+/// ads blocked per site, and everything on a page (videos, audio,
+/// pictures, links) a long-press or the media button away from FetchNet's
+/// downloads. There's no private mode: visits go in the history.
 class BrowserScreen extends StatefulWidget {
   const BrowserScreen({super.key, this.initialUrl, this.youtubeHandoff = true});
 
+  /// Opens in a tab of its own (or the tab already showing it).
   final String? initialUrl;
 
   /// Opening a youtube.com page switches to FetchNet's YouTube view.
+  /// Without it (the YouTube view's own "open the page") the browser shows
+  /// just that page, and its tabs aren't kept.
   final bool youtubeHandoff;
 
   /// The in-app browser exists on Android, iOS, macOS, Windows and Linux (WPE WebKit).
@@ -61,111 +81,673 @@ class BrowserScreen extends StatefulWidget {
       !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows || Platform.isLinux);
 
   @override
-  State<BrowserScreen> createState() => _BrowserScreenState();
+  State<BrowserScreen> createState() => _BrowserHostState();
 }
 
-class _BrowserScreenState extends State<BrowserScreen> {
-  static const _scanScript = '''
-(function(){
-  var out=[];
-  try{if(!window.__fnBuf){performance.setResourceTimingBufferSize(3000);window.__fnBuf=1;}}catch(e){}
-  try{document.querySelectorAll('video,audio,source').forEach(function(e){
-    var s=e.currentSrc||e.src; if(!s||s.indexOf('blob:')===0||s.indexOf('data:')===0) return;
-    var t=e.tagName.toLowerCase(); if(t==='source'&&e.parentElement) t=e.parentElement.tagName.toLowerCase();
-    var ty=(e.getAttribute('type')||'').toLowerCase();
-    if(ty.indexOf('video')===0) t='video'; if(ty.indexOf('audio')===0) t='audio';
-    var m=t==='video'?(e.tagName.toLowerCase()==='video'?e:e.parentElement):null;
-    if(m&&m.readyState>=1&&m.videoWidth===0) t='audio';
-    out.push({u:s,h:t});
-  });}catch(e){}
-  try{performance.getEntriesByType('resource').forEach(function(r){out.push({u:r.name,h:r.initiatorType});});}catch(e){}
-  try{document.querySelectorAll('img').forEach(function(e){
-    var s=e.currentSrc||e.src;
-    if(e.srcset){var best=0;e.srcset.split(',').forEach(function(p){var a=p.trim().split(/\\s+/);var d=parseFloat(a[1])||0;if(a[0]&&d>best){best=d;try{s=new URL(a[0],location.href).href;}catch(x){}}});}
-    if(!s||s.indexOf('data:')===0||s.indexOf('blob:')===0) return;
-    if(!e.complete||!e.naturalWidth) return;
-    out.push({u:s,h:'image',w:e.naturalWidth,ht:e.naturalHeight});
-  });}catch(e){}
-  try{document.querySelectorAll('meta[property="og:image"],meta[property="og:image:secure_url"],meta[name="twitter:image"]').forEach(function(m){
-    if(m.content){try{out.push({u:new URL(m.content,location.href).href,h:'image'});}catch(x){}}
-  });}catch(e){}
-  return JSON.stringify(out);
-})()
-''';
+class _BrowserHostState extends State<BrowserScreen> {
+  /// Whether a native web view is actually on stage (not on the start page,
+  /// tab switcher, or replaced by its picture under a glass pop-up).
+  final _nativeView = ValueNotifier(false);
 
-  InAppWebViewController? _controller;
+  @override
+  void dispose() {
+    _nativeView.dispose();
+    super.dispose();
+  }
+
+  // Web pages are native views on Android, iOS and macOS: glass in front of
+  // them is frosted almost solid (see NativeBackdrop), menus, sheets and
+  // dialogs opened from the browser included; except on Flutter-only views
+  // (start page, tab switcher) or while a picture of the page stands in.
+  @override
+  Widget build(BuildContext context) {
+    final view = _BrowserView(initialUrl: widget.initialUrl, youtubeHandoff: widget.youtubeHandoff, nativeView: _nativeView);
+    if (!_BrowserScreenState._parks) return view;
+    return ValueListenableBuilder<bool>(
+      valueListenable: _nativeView,
+      builder: (context, native, child) => NativeBackdrop(active: native, child: child!),
+      child: view,
+    );
+  }
+}
+
+class _BrowserView extends StatefulWidget {
+  const _BrowserView({required this.initialUrl, required this.youtubeHandoff, required this.nativeView});
+
+  final String? initialUrl;
+  final bool youtubeHandoff;
+
+  /// See [_BrowserHostState._nativeView].
+  final ValueNotifier<bool> nativeView;
+
+  @override
+  State<_BrowserView> createState() => _BrowserScreenState();
+}
+
+class _BrowserScreenState extends State<_BrowserView> {
+  late final AppServices _services;
+  BrowserSettings get _prefs => _services.browser;
+
+  /// Each awake tab's web view, built once (rebuilding it on every
+  /// progress tick would redo its settings for nothing).
+  final Map<String, Widget> _views = {};
+
+  final List<BrowserTab> _tabs = [];
+  BrowserTab? _activeTab;
+  BrowserTab get _tab => _activeTab!;
+  int _nextId = 0;
+  bool _ready = false;
+  bool _showTabs = false;
+  bool _grabbing = false;
+  bool _handingOff = false;
+
   final _address = TextEditingController();
   final _addressFocus = FocusNode();
-  late final MediaSniffer _sniffer = MediaSniffer(onChanged: () {
-    if (mounted) setState(() {});
-  });
+
+  /// What's typed in the address bar (suggestions follow it).
+  String _typed = '';
   Timer? _scanTimer;
-  double _progress = 0;
-  String _pageUrl = '';
-  String? _pageTitle;
-  bool _canGoBack = false;
-  bool _canGoForward = false;
-  bool _grabbing = false;
-  bool _desktop = false;
-  bool _handingOff = false;
 
   /// Opened straight on a YouTube link: hand off without loading anything.
   late final bool _redirectOnly = widget.youtubeHandoff && isYouTubeUrl(widget.initialUrl);
 
-  String get _startUrl => widget.initialUrl ?? 'https://www.google.com';
+  /// Tabs are kept between visits (not for the YouTube view's single page).
+  bool get _keepTabs => widget.youtubeHandoff;
 
-  /// Settings → Extra Settings → Block ads and trackers (also in the menu).
-  late bool _blockAds = AppScope.of(context).extras.blockAds;
-
-  /// Ads, trackers and pop-ups blocked on this visit (where they can be
-  /// counted: pop-ups, ad pages, and every request on Windows).
-  final ValueNotifier<int> _blocked = ValueNotifier(0);
-  DateTime _lastBlockNotice = DateTime.fromMillisecondsSinceEpoch(0);
+  /// Tabs with a live web view at once; the rest sleep (see [BrowserTab]).
+  static int get _maxLive => WebSession.isMobile ? 3 : 6;
 
   static bool get _isAndroid => !kIsWeb && Platform.isAndroid;
   static bool get _isWindows => !kIsWeb && Platform.isWindows;
 
+  /// Web views that are real native views (Android, iOS, macOS) can stay
+  /// on screen even when hidden in Flutter, over the start page or another
+  /// tab. There only the shown tab's web view is in the tree; the other
+  /// awake tabs keep theirs aside (InAppWebViewKeepAlive). Windows and
+  /// Linux draw web views as Flutter pictures, so hidden ones stay stacked.
+  static bool get _parks => !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
+
+  /// [t]'s web view is in the tree now (its controller answers).
+  bool _attached(BrowserTab t) => t.live && (!_parks || (t == _activeTab && !t.onStart && !_showTabs && !_pictureInPlace));
+
   /// Windows has no content blockers: every request passes through Dart,
   /// which blocks ads and sees the media embedded players load.
+  ///
+  /// Not Android: there the web view waits on the main thread for Dart's
+  /// answer, while the plugin flushes cookies on the main thread at each
+  /// page's end, waiting on the web view: the two can wait on each other
+  /// for good (an ANR, seen on a phone). Android uses content blockers.
   static bool get _interceptsRequests => _isWindows;
+
+  /// [t]'s requests are asked about (see [_interceptsRequests]).
+  bool _intercepts(BrowserTab t) => _interceptsRequests;
+
+  DateTime _lastBlockNotice = DateTime.fromMillisecondsSinceEpoch(0);
+
+  // One click can reach the downloads more than once: the link (stopped
+  // and offered as a download) and the page's own download for it, or a
+  // download address that redirects to the file's. Only one prompt shows.
+  bool _prompting = false;
+  String? _lastPromptUrl;
+  DateTime _lastPromptAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _setGrabbing(bool v) => setState(() => _grabbing = v);
+
+  @override
+  void initState() {
+    super.initState();
+    _services = AppScope.of(context);
+    if (_redirectOnly) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handOff(widget.initialUrl!, null));
+      return;
+    }
+    _addressFocus.addListener(_onAddressFocus);
+    _address.addListener(_onTyped);
+    _prefs.addListener(_onSettings);
+    _scanTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
+      final t = _activeTab;
+      if (t != null && _attached(t) && !t.onStart) _scan(t);
+    });
+    _open();
+  }
+
+  /// The tabs: last time's (when they're kept), plus one for [initialUrl].
+  Future<void> _open() async {
+    final data = _services.browserData;
+    if (_keepTabs) await data.load();
+    if (!mounted) return;
+    var active = 0;
+    if (_keepTabs && _prefs.restoreTabs) {
+      for (final s in data.tabs) {
+        _tabs.add(BrowserTab.fromSaved(_nextId++, s));
+      }
+      active = data.activeTab;
+    }
+    final url = widget.initialUrl;
+    if (url != null) {
+      final same = _tabs.indexWhere((t) => t.url == url);
+      if (same >= 0) {
+        active = same;
+      } else {
+        _tabs.add(_newTab(url: url));
+        active = _tabs.length - 1;
+      }
+    }
+    if (_tabs.isEmpty) _tabs.add(_newTab());
+    _ready = true;
+    _activate(_tabs[active.clamp(0, _tabs.length - 1)]);
+  }
+
+  @override
+  void dispose() {
+    _scanTimer?.cancel();
+    _prefs.removeListener(_onSettings);
+    _saveTabs();
+    _activeTab?.removeListener(_onTabChanged);
+    for (final t in _tabs) {
+      t.dispose();
+    }
+    _address.dispose();
+    _addressFocus.dispose();
+    _services.browserData.flush();
+    WebSession.flush();
+    super.dispose();
+  }
+
+  // ───── Tabs ─────
+
+  /// A tab for [url], or for the home page (Settings → Browser).
+  BrowserTab _newTab({String? url}) {
+    final target = url ??
+        switch (_prefs.home) {
+          BrowserHome.start => '',
+          BrowserHome.blank => 'about:blank',
+          BrowserHome.custom => _prefs.homeUrl!,
+        };
+    return BrowserTab(id: _nextId++, url: target, desktop: _prefs.desktopByDefault && WebSession.isMobile, onStart: target.isEmpty);
+  }
+
+  void _activate(BrowserTab tab) {
+    final old = _activeTab;
+    if (old != null && old != tab) {
+      _capturePreview(old);
+      old.removeListener(_onTabChanged);
+    }
+    _activeTab = tab..lastShown = DateTime.now();
+    tab.addListener(_onTabChanged);
+    if (!tab.onStart) _wake(tab);
+    _syncAddress();
+    _saveTabs();
+    setState(() {});
+  }
+
+  /// Gives [tab] a web view; the tab shown longest ago sleeps if too many
+  /// are awake.
+  void _wake(BrowserTab tab) {
+    tab.lastShown = DateTime.now();
+    if (tab.live || tab.url.isEmpty) return;
+    tab.live = true;
+    final awake = _tabs.where((t) => t.live && t != tab).toList()..sort((a, b) => a.lastShown.compareTo(b.lastShown));
+    while (awake.length > _maxLive - 1) {
+      final t = awake.removeAt(0);
+      _capturePreview(t);
+      t.sleep();
+    }
+  }
+
+  void _onTabChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Opens [url] in a new tab, after [opener] (shown now, or left in the
+  /// background with a note).
+  void _openInNewTab(String? url, {BrowserTab? opener, bool background = false}) {
+    // The YouTube view's single page has no tabs: it goes there instead.
+    if (!_keepTabs) {
+      if (url != null) _load(url);
+      return;
+    }
+    final t = _newTab(url: url)..opener = opener?.id;
+    final at = opener == null ? _tabs.length : _tabs.indexOf(opener) + 1;
+    _tabs.insert(at.clamp(0, _tabs.length), t);
+    if (background) {
+      _saveTabs();
+      setState(() {});
+      showSnack(context, 'Opened in a new tab', actionLabel: 'Show', onAction: () => _show(t));
+      return;
+    }
+    _show(t);
+  }
+
+  void _show(BrowserTab t) {
+    if (!_tabs.contains(t)) return;
+    _showTabs = false;
+    _activate(t);
+  }
+
+  /// Closes [t]; [then] (or a neighbour) is shown if [t] was. The last tab
+  /// closed leaves a new one.
+  void _closeTab(BrowserTab t, {BrowserTab? then}) {
+    final i = _tabs.indexOf(t);
+    if (i < 0) return;
+    if (t.url.isNotEmpty) _services.browserData.noteClosed(t.toSaved());
+    _tabs.removeAt(i);
+    if (t == _activeTab) {
+      t.removeListener(_onTabChanged);
+      _activeTab = null;
+      if (_tabs.isEmpty) _tabs.add(_newTab());
+      final opener = _tabs.where((o) => o.id == t.opener).firstOrNull;
+      final next = then ?? opener ?? _tabs[i.clamp(0, _tabs.length - 1)];
+      t.dispose();
+      _activate(next);
+      return;
+    }
+    t.dispose();
+    _saveTabs();
+    setState(() {});
+  }
+
+  void _closeAll() {
+    for (final t in [..._tabs]) {
+      if (t.url.isNotEmpty) _services.browserData.noteClosed(t.toSaved());
+      t.removeListener(_onTabChanged);
+      t.dispose();
+    }
+    _tabs.clear();
+    _activeTab = null;
+    _tabs.add(_newTab());
+    _activate(_tabs.first);
+  }
+
+  void _reopenClosed() {
+    final closed = _services.browserData.closed;
+    if (closed.isEmpty) return;
+    final saved = closed.removeLast();
+    final t = BrowserTab.fromSaved(_nextId++, saved);
+    _tabs.add(t);
+    _show(t);
+  }
+
+  void _saveTabs() {
+    if (!_keepTabs || !_ready || _tabs.isEmpty) return;
+    final active = _activeTab == null ? 0 : _tabs.indexOf(_activeTab!);
+    _services.browserData.saveTabs([for (final t in _tabs) t.toSaved()], active < 0 ? 0 : active);
+  }
+
+  /// A picture of [t]'s page for the tab switcher.
+  Future<void> _capturePreview(BrowserTab t) async {
+    final c = t.controller;
+    if (c == null || t.onStart) return;
+    try {
+      final shot = await c.takeScreenshot(
+        screenshotConfiguration: ScreenshotConfiguration(compressFormat: CompressFormat.JPEG, quality: 45, snapshotWidth: 360),
+      );
+      if (shot != null && !t.disposed) {
+        t.preview = shot;
+        t.changed();
+      }
+    } catch (_) {}
+  }
+
+  /// A picture of the shown page, standing in for it under a glass pop-up.
+  Uint8List? _pagePicture;
+
+  /// The web view is out of the tree, its picture in its place (a glass
+  /// pop-up is open). The picture outlives this a moment: the web view
+  /// comes back over it, so nothing flashes.
+  bool _pictureInPlace = false;
+
+  /// Pop-ups open over the picture, and a generation counter so a delayed
+  /// restore from an earlier pop-up never drops a newer pop-up's picture.
+  int _picturedPopups = 0;
+  int _pictureGen = 0;
+
+  void _syncNativeView() {
+    final t = _activeTab;
+    final visible = _parks && t != null && t.live && !t.onStart && !_showTabs && !_pictureInPlace;
+    if (widget.nativeView.value != visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.nativeView.value != visible) widget.nativeView.value = visible;
+      });
+    }
+  }
+
+  /// Shows [popup] (a sheet or dialog) over a picture of [t]'s page, with
+  /// Liquid Glass. A web page is a native view: glass can't blur it, and
+  /// Android composes Flutter over it in layers glass doesn't cross
+  /// cleanly (a pop-up's glass came out in pieces). So while the pop-up is
+  /// open the web view leaves the tree (kept alive, as for the start page)
+  /// and its picture, which Flutter draws, takes its place: real glass.
+  Future<T?> _overPagePicture<T>(BrowserTab t, Future<T?> Function() popup) async {
+    // One pop-up opening another (a long-press choice, the name of a
+    // download) keeps the picture until the last one closes.
+    if (_pictureInPlace) return _onPicture(popup);
+    final c = t.controller;
+    if (!_parks || !context.liquidGlass || c == null || !_attached(t) || t.onStart) return popup();
+    Uint8List? shot;
+    try {
+      shot = await c
+          .takeScreenshot(screenshotConfiguration: ScreenshotConfiguration(compressFormat: CompressFormat.JPEG, quality: 85))
+          .timeout(const Duration(milliseconds: 800));
+      if (shot != null && mounted) await precacheImage(MemoryImage(shot), context);
+    } catch (_) {
+      shot = null;
+    }
+    if (shot == null || !mounted) return popup();
+    _pictureGen++;
+    setState(() {
+      _pagePicture = shot;
+      _pictureInPlace = true;
+    });
+    widget.nativeView.value = false;
+    await WidgetsBinding.instance.endOfFrame;
+    return _onPicture(popup);
+  }
+
+  Future<T?> _onPicture<T>(Future<T?> Function() popup) async {
+    _picturedPopups++;
+    final gen = _pictureGen;
+    try {
+      return await popup();
+    } finally {
+      // Wait for the dialog / sheet's closing animation (300 ms) so the
+      // native web view doesn't return while the glass is still animating
+      // out, and so a follow-up pop-up can join the same picture.
+      Future<void>.delayed(const Duration(milliseconds: 320), () {
+        if (--_picturedPopups > 0 || !mounted || gen != _pictureGen) return;
+        setState(() => _pictureInPlace = false);
+        _syncNativeView();
+        // The web view is back over the picture: drop it once it's shown.
+        Future<void>.delayed(const Duration(milliseconds: 400), () {
+          if (mounted && !_pictureInPlace && gen == _pictureGen) setState(() => _pagePicture = null);
+        });
+      });
+    }
+  }
+
+  Future<void> _openSwitcher() async {
+    _addressFocus.unfocus();
+    await _capturePreview(_tab);
+    if (mounted) setState(() => _showTabs = true);
+  }
+
+  // ───── Address bar & navigation ─────
+
+  bool get _suggesting => _addressFocus.hasFocus;
+
+  void _onAddressFocus() {
+    if (_addressFocus.hasFocus) {
+      _typed = _address.text == _tab.url ? '' : _address.text;
+      // The whole address, ready to replace. After this frame: the tap that
+      // gave it focus places the cursor first, and would undo it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_addressFocus.hasFocus) return;
+        _address.selection = TextSelection(baseOffset: 0, extentOffset: _address.text.length);
+      });
+    } else {
+      _syncAddress();
+    }
+    setState(() {});
+  }
+
+  void _onTyped() {
+    if (!_addressFocus.hasFocus || _address.text == _typed) return;
+    setState(() => _typed = _address.text == _tab.url ? '' : _address.text);
+  }
+
+  void _syncAddress() {
+    final t = _activeTab;
+    if (t == null || _addressFocus.hasFocus) return;
+    final text = t.onStart ? '' : t.url;
+    if (_address.text != text) _address.text = text;
+  }
+
+  void _focusAddress() {
+    _address.clear();
+    _typed = '';
+    _addressFocus.requestFocus();
+  }
+
+  /// Puts [text] in the address bar to keep typing.
+  void _fill(String text) {
+    _address.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+
+  /// Opens what was typed: an address, or a search with the chosen engine.
+  void _go(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    _load(extractUrl(t) ?? _prefs.searchUrl(t));
+  }
+
+  /// Shows [url] in the current tab.
+  void _load(String url) {
+    _addressFocus.unfocus();
+    final t = _tab;
+    if (widget.youtubeHandoff && isYouTubeUrl(url)) {
+      _handOff(url, null);
+      return;
+    }
+    if (!t.live && t.url.isEmpty) t.fromStart = true;
+    // On the start page its web view is set aside (see _parks): it loads
+    // the page once it's back.
+    final attached = _attached(t);
+    t
+      ..homeOverPage = false
+      ..onStart = false;
+    final c = t.controller;
+    if (attached && c != null) {
+      c.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
+    } else if (t.live && c != null) {
+      t.pendingUrl = url;
+    } else {
+      if (t.live) t.sleep();
+      t.url = url;
+      _wake(t);
+    }
+    _syncAddress();
+    _saveTabs();
+    setState(() {});
+  }
+
+  void _reloadOrStop() {
+    final t = _tab;
+    final c = t.controller;
+    if (c == null) {
+      if (t.url.isNotEmpty) _load(t.url);
+      return;
+    }
+    t.loading ? c.stopLoading() : c.reload();
+  }
+
+  void _goHome() {
+    final t = _tab;
+    switch (_prefs.home) {
+      case BrowserHome.start:
+        _addressFocus.unfocus();
+        t
+          ..homeOverPage = t.live
+          ..onStart = true;
+        _syncAddress();
+        setState(() {});
+      case BrowserHome.blank:
+        _load('about:blank');
+      case BrowserHome.custom:
+        _load(_prefs.homeUrl!);
+    }
+  }
+
+  BrowserTab? _openerOf(BrowserTab t) => _tabs.where((o) => o.id == t.opener && o != t).firstOrNull;
+
+  /// Back has somewhere to go inside the browser.
+  bool _canGoBack(BrowserTab t) =>
+      (t.onStart ? t.live && t.homeOverPage : t.canGoBack || t.fromStart) || _openerOf(t) != null;
+
+  /// Back: the tab switcher, the address bar, find in page, the page under
+  /// the start page (Home), the page's history, the start page the tab
+  /// began on, then the tab that opened this one.
+  bool _back() {
+    final t = _tab;
+    // A glass menu open: Back closes it (the menu sees to that).
+    if (kitMenuOpen) return true;
+    if (_showTabs) {
+      setState(() => _showTabs = false);
+    } else if (_addressFocus.hasFocus) {
+      _addressFocus.unfocus();
+    } else if (t.finding) {
+      _closeFind();
+    } else if (t.onStart && t.live && t.homeOverPage) {
+      t
+        ..homeOverPage = false
+        ..onStart = false;
+      _syncAddress();
+      setState(() {});
+    } else if (!t.onStart && t.canGoBack) {
+      t.controller?.goBack();
+    } else if (!t.onStart && t.fromStart) {
+      t.onStart = true;
+      _syncAddress();
+      setState(() {});
+    } else if (_openerOf(t) case final opener?) {
+      _closeTab(t, then: opener);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _refreshNav(BrowserTab t) async {
+    final c = t.controller;
+    if (c == null) return;
+    final bool back, fwd;
+    try {
+      back = await c.canGoBack();
+      fwd = await c.canGoForward();
+    } catch (_) {
+      // Its web view was set aside meanwhile (a new controller comes when
+      // it's shown again, and asks again).
+      return;
+    }
+    if (t.disposed || c != t.controller) return;
+    t
+      ..canGoBack = back
+      ..canGoForward = fwd
+      ..changed();
+  }
+
+  // ───── Settings and ads ─────
+
+  /// Whether [t] blocks ads on its current site.
+  bool _blocks(BrowserTab t) => _prefs.blockAds && !t.adsPaused && !_prefs.adsAllowedOn(t.site);
 
   /// Android loads most pages without a round trip to Dart (which would
   /// turn form posts into GETs). Only YouTube (handed off), ad pages
   /// (stopped) and links to media files (downloaded) are asked about.
-  String _syncNavigationRegex() {
+  String _syncNavigationRegex(bool blocks) {
     final hosts = <String>[
       if (widget.youtubeHandoff) r'(?:www\.|m\.)?(?:youtube\.com|youtu\.be)',
-      if (_blockAds) '(?:[^/?#]*\\.)?${AdBlocker.hostAlternation()}',
+      if (blocks) '(?:[^/?#]*\\.)?${AdBlocker.hostAlternation()}',
+      // Sites whose links an installed app may open ("Open in app?").
+      '(?:[^/?#]*\\.)?$_appHostAlternation',
     ];
     final hostRule = hosts.isEmpty ? '' : '(?!https?://(?:${hosts.join('|')})(?:[/?#:]|\$))';
     const mediaRule =
         r'(?!.*\.(?:mp4|m4v|webm|mov|mkv|flv|3gp|mp3|m4a|aac|oga|ogg|opus|flac|wav|srt|vtt|ass|ssa|m3u8|mpd)(?:[?#]|$))';
-    return '(?i)^$hostRule$mediaRule.*\$';
+    // Links for apps (intent:, whatsapp:, mailto:…) are asked about too.
+    const webRule = r'(?=(?:https?|about|data|blob|javascript):)';
+    return '(?i)^$webRule$hostRule$mediaRule.*\$';
   }
 
-  InAppWebViewSettings _settings() => WebSession.baseSettings(desktop: _desktop)
-    ..useOnLoadResource = true
-    ..useOnDownloadStart = true
-    ..mediaPlaybackRequiresUserGesture = true
-    // Pop-ups come to onCreateWindow: a site's own open in place, others
-    // (ads) are blocked. Scripts can't open windows on their own.
-    ..supportMultipleWindows = true
-    ..javaScriptCanOpenWindowsAutomatically = false
-    ..useShouldOverrideUrlLoading = true
-    ..regexToAllowSyncUrlLoading = _isAndroid ? _syncNavigationRegex() : null
-    ..useShouldInterceptRequest = _interceptsRequests
-    ..contentBlockers = _blockAds && !_interceptsRequests ? AdBlocker.contentBlockers() : [];
+  /// Sites whose links phones often open in an app (Instagram, Spotify…):
+  /// a tapped link to one comes to Dart, which asks Android for the app.
+  static const _appHosts = [
+    'instagram.com', 'facebook.com', 'fb.com', 'fb.watch', 'm.me', 'messenger.com', 'whatsapp.com', 'wa.me',
+    'x.com', 'twitter.com', 'threads.net', 'threads.com', 'tiktok.com', 'reddit.com', 'redd.it', 'pinterest.com',
+    'pin.it', 'linkedin.com', 'lnkd.in', 'snapchat.com', 't.me', 'telegram.me', 'discord.com', 'discord.gg',
+    'spotify.com', 'spotify.link', 'soundcloud.com', 'twitch.tv', 'zoom.us', 'netflix.com', 'primevideo.com',
+    'hotstar.com', 'jiocinema.com', 'amazon.com', 'amazon.in', 'flipkart.com', 'myntra.com', 'tumblr.com',
+    'quora.com', 'medium.com', 'play.google.com', 'maps.google.com', 'maps.app.goo.gl',
+  ];
+
+  static final String _appHostAlternation = '(?:${_appHosts.map(RegExp.escape).join('|')})';
+
+  static final RegExp _appHostPattern = RegExp('^(?:[^.]+\\.)*$_appHostAlternation\$', caseSensitive: false);
+
+  /// Schemes the web view shows itself; any other link is for an app.
+  static const _webSchemes = {'http', 'https', 'about', 'data', 'blob', 'javascript'};
+
+  InAppWebViewSettings _settings(BrowserTab t) {
+    final blocks = _blocks(t);
+    return WebSession.baseSettings(desktop: t.desktop)
+      // Not every resource (a message each): the page hooks report media.
+      ..useOnLoadResource = false
+      // Pinch to zoom (desktop view above all), without on-screen buttons.
+      ..supportZoom = true
+      ..builtInZoomControls = true
+      ..displayZoomControls = false
+      ..useOnDownloadStart = true
+      ..mediaPlaybackRequiresUserGesture = true
+      // Pop-ups come to onCreateWindow: a site's own open in a new tab,
+      // others (ads) are blocked. Scripts can't open windows on their own.
+      ..supportMultipleWindows = true
+      ..javaScriptCanOpenWindowsAutomatically = false
+      ..useShouldOverrideUrlLoading = true
+      ..regexToAllowSyncUrlLoading = _isAndroid ? _syncNavigationRegex(blocks) : null
+      ..useShouldInterceptRequest = _intercepts(t)
+      ..contentBlockers = blocks && !_interceptsRequests ? AdBlocker.contentBlockers() : [];
+  }
 
   static const _adblockGroup = 'fetchnet-adblock';
 
-  UnmodifiableListView<UserScript> _userScripts() => UnmodifiableListView([
+  UnmodifiableListView<UserScript> _userScripts(bool blocks, {required bool desktop}) => UnmodifiableListView([
         UserScript(
           source: PageHooks.script,
           injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
           forMainFrameOnly: false,
         ),
-        if (_blockAds) _cosmeticScript(),
+        if (blocks) _cosmeticScript(),
+        if (desktop) _desktopScript(),
       ]);
+
+  static const _desktopGroup = 'fetchnet-desktop';
+
+  /// Desktop view: pages lay out 1024 pixels wide and the web view zooms
+  /// out to fit, as Chrome's desktop site does. (A desktop user agent alone
+  /// gets the desktop page at phone width: most pages ask for
+  /// `width=device-width`.)
+  UserScript _desktopScript() => UserScript(
+        groupName: _desktopGroup,
+        source: '''
+(function(){
+  if (window.__fnDesktop) return; window.__fnDesktop = 1;
+  function fix(){
+    var m = document.querySelector('meta[name="viewport"]');
+    if (!m) {
+      if (!document.head) return;
+      m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m);
+    }
+    if (m.getAttribute('content') !== 'width=1024') m.setAttribute('content', 'width=1024');
+  }
+  fix();
+  document.addEventListener('DOMContentLoaded', fix);
+  window.addEventListener('load', fix);
+  // Pages that set their viewport from a script get it set back (for the
+  // first seconds, while they start).
+  try {
+    var watch = new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        if (r.type === 'attributes' ? r.target.nodeName === 'META' : r.target.nodeName === 'HEAD') { fix(); return; }
+      }
+    });
+    watch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['content'] });
+    setTimeout(function () { watch.disconnect(); }, 10000);
+  } catch (e) {}
+})();
+''',
+        injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        forMainFrameOnly: true,
+      );
 
   UserScript _cosmeticScript() => UserScript(
         groupName: _adblockGroup,
@@ -174,31 +756,140 @@ class _BrowserScreenState extends State<BrowserScreen> {
         forMainFrameOnly: false,
       );
 
-  @override
-  void initState() {
-    super.initState();
-    _pageUrl = _startUrl;
-    _address.text = _startUrl;
-    if (_redirectOnly) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _handOff(_startUrl));
-      return;
-    }
-    _scanTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) => _scan());
+  /// Brings [t]'s web view in line with whether its site blocks ads. A web
+  /// view set aside catches up when it's shown again (onWebViewCreated).
+  Future<void> _applyAdBlock(BrowserTab t, {bool reload = false}) async {
+    final c = t.controller;
+    final on = _blocks(t);
+    if (c == null || !_attached(t) || on == t.blockingApplied) return;
+    t.blockingApplied = on;
+    try {
+      await c.setSettings(settings: _settings(t));
+      await c.removeUserScriptsByGroupName(groupName: _adblockGroup);
+      if (on) await c.addUserScript(userScript: _cosmeticScript());
+      if (reload) await c.reload();
+    } catch (_) {}
   }
 
-  @override
-  void dispose() {
-    _scanTimer?.cancel();
-    _blocked.dispose();
-    _address.dispose();
-    _addressFocus.dispose();
-    WebSession.flush();
-    super.dispose();
+  /// Settings → Browser changed (ad blocking, allowed sites…).
+  void _onSettings() {
+    for (final t in _tabs) {
+      if (t.live) _applyAdBlock(t, reload: true);
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Counts a block; [notice] says so (at most every few seconds: pop-up
+  /// scripts fire on every tap).
+  void _noteBlocked(BrowserTab t, {String? notice, String? openUrl}) {
+    t
+      ..blocked += 1
+      ..changed();
+    if (notice == null || !mounted || t != _activeTab) return;
+    final now = DateTime.now();
+    if (now.difference(_lastBlockNotice) < const Duration(seconds: 4)) return;
+    _lastBlockNotice = now;
+    showSnack(
+      context,
+      notice,
+      actionLabel: openUrl == null ? null : 'Open in new tab',
+      onAction: openUrl == null ? null : () => _openInNewTab(openUrl, opener: t),
+    );
+  }
+
+  /// A page asks for a new window (a link with target=_blank, window.open).
+  /// A site's own opens in a new tab; with ad blocking on, other sites'
+  /// (ads, pop-unders) are blocked.
+  Future<bool> _onCreateWindow(BrowserTab t, CreateWindowAction action) async {
+    final url = action.request.url?.toString();
+    final blocks = _blocks(t);
+    if (url == null || url.isEmpty || url == 'about:blank') {
+      if (blocks) _noteBlocked(t, notice: 'Blocked a pop-up');
+      return true;
+    }
+    final otherSite = AdBlocker.siteOf(url) != t.site;
+    if (blocks && (AdBlocker.isBlocked(url) || otherSite)) {
+      _noteBlocked(t, notice: 'Blocked a pop-up', openUrl: AdBlocker.isBlocked(url) ? null : url);
+      return true;
+    }
+    _openInNewTab(url, opener: t);
+    return true;
+  }
+
+  Future<void> _toggleDesktop(BrowserTab t) async {
+    t.desktop = !t.desktop;
+    _saveTabs();
+    setState(() {});
+    final c = t.controller;
+    if (c == null) return;
+    // Set aside (the start page shows): done when it's back.
+    if (!_attached(t)) {
+      t.desktopChanged = true;
+      return;
+    }
+    t.blockingApplied = _blocks(t);
+    try {
+      await c.setSettings(settings: _settings(t));
+      await c.removeUserScriptsByGroupName(groupName: _desktopGroup);
+      if (t.desktop) await c.addUserScript(userScript: _desktopScript());
+      await c.reload();
+    } catch (_) {}
+  }
+
+  // ───── Page actions ─────
+
+  Future<void> _pinSite(BrowserTab t) async {
+    final host = t.host;
+    showSnack(context, 'Checking ${host.isEmpty ? 'this site' : host} with yt-dlp…');
+    final result = await _services.sites.pin(t.url);
+    if (mounted) showPinResult(context, result);
+  }
+
+  void _toggleBookmark(BrowserTab t) {
+    final on = _services.browserData.toggleBookmark(t.url, t.title ?? '', icon: t.icon);
+    showSnack(context, on ? 'Bookmarked' : 'Removed from bookmarks', kind: on ? ToastKind.success : ToastKind.info);
+    setState(() {});
+  }
+
+  Future<void> _share(String url, {String? title}) async {
+    if (await NativeBridge.shareText(url, subject: title)) return;
+    await Clipboard.setData(ClipboardData(text: url));
+    if (mounted) showSnack(context, 'Link copied');
+  }
+
+  void _openFind() {
+    final t = _tab;
+    if (t.find == null) return;
+    t
+      ..finding = true
+      ..findMatches = 0
+      ..findIndex = 0
+      ..changed();
+  }
+
+  void _closeFind() {
+    final t = _tab;
+    t.find?.clearMatches();
+    t
+      ..finding = false
+      ..changed();
+  }
+
+  Future<void> _openLibrary() async {
+    _addressFocus.unfocus();
+    final url = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const BrowserLibraryScreen()));
+    if (url != null && mounted) _load(url);
+  }
+
+  Future<void> _openSettings() async {
+    _addressFocus.unfocus();
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BrowserSettingsScreen()));
+    if (mounted) setState(() {});
   }
 
   /// Switches to FetchNet's YouTube view for [url]. A grabbed video is
   /// handed back to Home; otherwise the browser returns to where it was.
-  Future<void> _handOff(String url) async {
+  Future<void> _handOff(String url, BrowserTab? t) async {
     if (_handingOff) return;
     _handingOff = true;
     final link = parseYouTubeLink(url);
@@ -206,872 +897,663 @@ class _BrowserScreenState extends State<BrowserScreen> {
     _handingOff = false;
     if (!mounted) return;
     if (grab != null || _redirectOnly) {
+      _saveTabs();
       Navigator.of(context).pop(grab);
       return;
     }
-    final c = _controller;
-    final current = (await c?.getUrl())?.toString();
-    if (!mounted || c == null || !isYouTubeUrl(current)) return;
-    if (await c.canGoBack()) {
+    final c = t?.controller;
+    if (t == null || c == null || t.disposed) return;
+    String? current;
+    var back = false;
+    try {
+      current = (await c.getUrl())?.toString();
+      back = await c.canGoBack();
+    } catch (_) {
+      return; // its web view went meanwhile
+    }
+    if (!mounted || t.disposed || !isYouTubeUrl(current)) return;
+    if (back) {
       await c.goBack();
-    } else if (mounted) {
-      Navigator.of(context).pop();
-    }
-  }
-
-  Future<void> _toggleDesktop() async {
-    setState(() => _desktop = !_desktop);
-    final c = _controller;
-    if (c == null) return;
-    await c.setSettings(settings: _settings());
-    await c.reload();
-  }
-
-  Future<void> _pinSite() async {
-    final host = Uri.tryParse(_pageUrl)?.host ?? '';
-    showSnack(context, 'Checking ${host.isEmpty ? 'this site' : host} with yt-dlp…');
-    final result = await AppScope.of(context).sites.pin(_pageUrl);
-    if (mounted) showPinResult(context, result);
-  }
-
-  /// A URL the page (or a frame in it, [frame]) loads.
-  void _consider(String url, {String? hint, String? frame}) {
-    if (_blockAds && AdBlocker.isBlocked(url)) return;
-    _sniffer.referer = _pageUrl;
-    _sniffer.consider(url, hint: hint, frame: frame);
-  }
-
-  // ───── Ads, trackers and pop-ups ─────
-
-  /// Counts a block; [notice] says so (at most every few seconds: pop-up
-  /// scripts fire on every tap).
-  void _noteBlocked({String? notice, String? openUrl}) {
-    _blocked.value++;
-    if (notice == null || !mounted) return;
-    final now = DateTime.now();
-    if (now.difference(_lastBlockNotice) < const Duration(seconds: 4)) return;
-    _lastBlockNotice = now;
-    showSnack(
-      context,
-      notice,
-      actionLabel: openUrl == null ? null : 'Open',
-      onAction: openUrl == null ? null : () => _controller?.loadUrl(urlRequest: URLRequest(url: WebUri(openUrl))),
-    );
-  }
-
-  /// A page asks for a new window (a link with target=_blank, window.open).
-  /// It's always handled here: a site's own pop-up opens in place; with ad
-  /// blocking on, other sites' (ads, pop-unders) are blocked.
-  Future<bool> _onCreateWindow(InAppWebViewController c, CreateWindowAction action) async {
-    final url = action.request.url?.toString();
-    if (url == null || url.isEmpty || url == 'about:blank') {
-      if (_blockAds) _noteBlocked(notice: 'Blocked a pop-up');
-      return true;
-    }
-    final otherSite = AdBlocker.siteOf(url) != AdBlocker.siteOf(_pageUrl);
-    if (_blockAds && (AdBlocker.isBlocked(url) || otherSite)) {
-      _noteBlocked(notice: 'Blocked a pop-up', openUrl: AdBlocker.isBlocked(url) ? null : url);
-      return true;
-    }
-    // Opens in place. Windows does that itself when told it isn't handled.
-    if (_isWindows) return false;
-    await c.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
-    return true;
-  }
-
-  Future<void> _toggleAdBlock() async {
-    final services = AppScope.of(context);
-    setState(() => _blockAds = !_blockAds);
-    await services.extras.setBlockAds(_blockAds);
-    final c = _controller;
-    if (c == null) return;
-    await c.setSettings(settings: _settings());
-    await c.removeUserScriptsByGroupName(groupName: _adblockGroup);
-    if (_blockAds) await c.addUserScript(userScript: _cosmeticScript());
-    await c.reload();
-  }
-
-  // ───── Downloads the page starts ─────
-
-  /// Cookies, user agent and referer, so a download sees what the browser
-  /// sees.
-  Future<List<String>> _requestArgs(String mediaUrl, {String? referer}) async {
-    final services = AppScope.of(context);
-    String? ua;
-    try {
-      ua = (await _controller?.evaluateJavascript(source: 'navigator.userAgent'))?.toString();
-    } catch (_) {}
-    final cookies = await WebSession.exportCookies(
-      {_pageUrl, mediaUrl, ?referer}.toList(),
-      await services.storage.workDir('cookies'),
-    );
-    final from = referer ?? _pageUrl;
-    return [
-      if (cookies != null) ...['--cookies', cookies],
-      if (ua != null && ua.isNotEmpty) ...['--user-agent', ua],
-      if (mediaUrl != from) ...['--referer', from],
-    ];
-  }
-
-  /// Like a download manager: the WebView never downloads anything itself.
-  /// Videos, audio, pictures and subtitles go to FetchNet's downloads;
-  /// anything else is refused (with a way to open it in the browser).
-  Future<DownloadStartResponse?> _onDownloadStarting(InAppWebViewController c, DownloadStartRequest request) async {
-    final url = request.url.toString();
-    final suggested = request.suggestedFilename;
-    final name = BrowserFileType.fileNameFromDisposition(request.contentDisposition) ??
-        (suggested != null && suggested.contains('filename') ? BrowserFileType.fileNameFromDisposition(suggested) : suggested);
-    final type = BrowserFileType.detect(url: url, mime: request.mimeType, fileName: name);
-    // After the WebView has dropped its own download.
-    Future<void>.delayed(Duration.zero, () {
-      if (!mounted) return;
-      if (type == null) {
-        _unsupported(url, fileName: name);
-      } else {
-        _downloadFile(url, type, fileName: name, size: request.contentLength > 0 ? request.contentLength : null);
-      }
-    });
-    return DownloadStartResponse(handled: true, action: DownloadStartResponseAction.CANCEL);
-  }
-
-  /// Downloads [url] if it's a video, audio, picture or subtitles; it looks
-  /// at what the server sends when the URL doesn't say. Anything else gets
-  /// "File not supported".
-  Future<void> _downloadUrl(String url, {String? referer, String? title, BrowserFileType? type}) =>
-      _promptOnce(url, () => _downloadUrlNow(url, referer: referer, title: title, type: type));
-
-  Future<void> _downloadUrlNow(String url, {String? referer, String? title, BrowserFileType? type}) async {
-    var kind = type ?? BrowserFileType.detect(url: url);
-    String? fileName;
-    int? size;
-    if (kind == null) {
-      showSnack(context, 'Checking what this link is…');
-      String? cookie;
-      try {
-        cookie = await WebSession.cookieHeader([url]);
-      } catch (_) {}
-      final head = await _sniffer.probe(url, headers: {
-        'Referer': referer ?? _pageUrl,
-        if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
-      });
-      fileName = BrowserFileType.fileNameFromDisposition(head?.disposition);
-      size = head?.length;
-      kind = BrowserFileType.detect(url: url, mime: head?.contentType, fileName: fileName);
-    }
-    if (!mounted) return;
-    // Already inside _promptOnce: the prompts themselves, not their guards.
-    if (kind == null) {
-      await showUnsupportedFileDialog(context, url: url, fileName: fileName);
-      return;
-    }
-    await _downloadFileNow(url, kind, fileName: fileName ?? title, size: size, referer: referer);
-  }
-
-  // One click can reach here more than once: the link (stopped and
-  // offered as a download) and the page's own download for it, or a
-  // download address that redirects to the file's. Only one prompt shows.
-  bool _prompting = false;
-  String? _lastPromptUrl;
-  DateTime _lastPromptAt = DateTime.fromMillisecondsSinceEpoch(0);
-
-  static String _promptKey(String url) => url.split('#').first;
-
-  /// Runs [prompt] unless a download prompt is already open, or [url] was
-  /// just offered.
-  Future<void> _promptOnce(String url, Future<void> Function() prompt) async {
-    final key = _promptKey(url);
-    final now = DateTime.now();
-    if (_prompting) return;
-    if (key == _lastPromptUrl && now.difference(_lastPromptAt) < const Duration(seconds: 4)) return;
-    _prompting = true;
-    _lastPromptUrl = key;
-    _lastPromptAt = now;
-    try {
-      await prompt();
-    } finally {
-      _prompting = false;
-      _lastPromptAt = DateTime.now();
-    }
-  }
-
-  /// [_downloadFileNow], one prompt at a time.
-  Future<void> _downloadFile(String url, BrowserFileType type, {String? fileName, int? size, String? referer}) =>
-      _promptOnce(url, () => _downloadFileNow(url, type, fileName: fileName, size: size, referer: referer));
-
-  /// "File not supported", one prompt at a time.
-  Future<void> _unsupported(String url, {String? fileName}) =>
-      _promptOnce(url, () => showUnsupportedFileDialog(context, url: url, fileName: fileName));
-
-  /// Hands one file to FetchNet's downloads: streams to yt-dlp (via Home),
-  /// video and audio to yt-dlp with the browser's cookies (resumable),
-  /// pictures and subtitles straight from their URL.
-  Future<void> _downloadFileNow(String url, BrowserFileType type, {String? fileName, int? size, String? referer}) async {
-    if (type == BrowserFileType.stream) {
-      await _grab(url, referer: referer);
-      return;
-    }
-    final services = AppScope.of(context);
-    if (services.storage.downloadDir == null) {
-      await services.storage.ensureDownloadDir(requestPermission: true);
-      if (!mounted) return;
-      if (services.storage.downloadDir == null) {
-        showSnack(context, services.storage.error ?? 'The download folder isn\'t available.', kind: ToastKind.error);
-        return;
-      }
-    }
-    final from = referer ?? _pageUrl;
-    final urlExt = BrowserFileType.extensionOf(fileName) ?? BrowserFileType.extensionOf(url);
-    final ext = BrowserFileType.fromExtension(urlExt) == type
-        ? (urlExt == 'jpeg' ? 'jpg' : urlExt!)
-        : switch (type) {
-            BrowserFileType.video || BrowserFileType.stream => 'mp4',
-            BrowserFileType.audio => 'm4a',
-            BrowserFileType.image => 'jpg',
-            BrowserFileType.subtitle => 'srt',
-          };
-    var title = fileName ?? '';
-    final dot = title.lastIndexOf('.');
-    if (dot > 0 && BrowserFileType.extensionOf(title) != null) title = title.substring(0, dot);
-    if (title.trim().isEmpty) title = _pageTitle ?? Uri.tryParse(_pageUrl)?.host ?? 'Download';
-    final host = Uri.tryParse(_pageUrl)?.host;
-    final label = switch (type) {
-      BrowserFileType.video || BrowserFileType.stream => 'Video',
-      BrowserFileType.audio => 'Audio',
-      BrowserFileType.image => 'Image',
-      BrowserFileType.subtitle => 'Subtitles',
-    };
-    final detail = [ext.toUpperCase(), if (size != null) formatBytes(size)].join(' · ');
-
-    final MediaInfo info;
-    final DownloadOption option;
-    if (type == BrowserFileType.video || type == BrowserFileType.audio) {
-      final args = await _requestArgs(url, referer: from);
-      info = MediaInfo(url: url, title: title, raw: const {}, extractor: host, requestArgs: args);
-      option = DownloadOption(
-        kind: type.kind,
-        label: label,
-        detail: detail,
-        sizeBytes: size,
-        extension: ext,
-        // The file as the site serves it.
-        formatArgs: const [],
-      );
+    } else if (_openerOf(t) case final opener?) {
+      _closeTab(t, then: opener);
     } else {
-      String? ua;
-      try {
-        ua = (await _controller?.evaluateJavascript(source: 'navigator.userAgent'))?.toString();
-      } catch (_) {}
-      final cookie = await WebSession.cookieHeader([url]);
-      info = MediaInfo(url: url, title: title, raw: const {}, thumbnail: type == BrowserFileType.image ? url : null, extractor: host);
-      option = DownloadOption(
-        kind: type.kind,
-        label: label,
-        detail: detail,
-        sizeBytes: size,
-        extension: ext,
-        formatArgs: const [],
-        directUrl: url,
-        directHeaders: {
-          'Referer': from,
-          if (ua != null && ua.isNotEmpty) 'User-Agent': ua,
-          if (cookie.isNotEmpty) 'Cookie': cookie,
-        },
-      );
+      // Nothing before it in this tab: back to the start page.
+      t
+        ..sleep()
+        ..url = ''
+        ..title = null
+        ..onStart = true;
+      _syncAddress();
+      _saveTabs();
+      setState(() {});
     }
-    if (!mounted) return;
-    final name = await showRenameDialog(context, info: info, option: option);
-    if (name == null || !mounted) return;
-    await services.downloads.enqueue(info: info, option: option, fileBaseName: name);
-    if (!mounted) return;
-    final navigator = Navigator.of(context, rootNavigator: true);
-    showSnack(
-      context,
-      'Downloading $name.$ext',
-      kind: ToastKind.success,
-      actionLabel: 'View',
-      onAction: () {
-        navigator.popUntil((r) => r.isFirst);
-        services.tabRequest.value = 1;
-      },
-    );
   }
 
-  // ───── Long-press / right-click ─────
+  // ───── The page ─────
 
-  /// Long-press (or right-click) on a picture, video, audio or link: what
-  /// FetchNet can do with it.
-  void _onPress(Map<String, dynamic> e) {
-    if (!mounted) return;
-    final kind = '${e['kind'] ?? 'link'}';
-    final src = '${e['src'] ?? ''}';
-    final href = '${e['href'] ?? ''}';
-    final page = '${e['page'] ?? _pageUrl}';
-    final title = '${e['title'] ?? ''}'.trim();
-    final streamed = src.isEmpty || src.startsWith('blob:');
-    final media = kind == 'img' || kind == 'video' || kind == 'audio';
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final (icon, noun, type) = switch (kind) {
-      'img' => (Icons.photo_rounded, 'picture', BrowserFileType.image),
-      'video' => (Icons.movie_rounded, 'video', BrowserFileType.video),
-      'audio' => (Icons.music_note_rounded, 'audio', BrowserFileType.audio),
-      _ => (Icons.link_rounded, 'link', null),
-    };
-    showKitSheet<void>(
-      context: context,
-      showDragHandle: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ListTile(
-              leading: Icon(icon, color: scheme.primary),
-              title: Text(
-                title.isEmpty ? 'This $noun' : title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              subtitle: Text(
-                _shortUrl(media && !streamed ? src : (href.isEmpty ? src : href)),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const Divider(height: 1),
-            if (media && !streamed)
-              ListTile(
-                leading: const Icon(Icons.download_rounded),
-                title: Text('Download this $noun'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _downloadUrl(src, referer: page, title: title.isEmpty ? null : title, type: BrowserFileType.detect(url: src) ?? type);
-                },
-              ),
-            if (media && streamed && kind != 'img')
-              ListTile(
-                leading: const Icon(Icons.video_library_rounded),
-                title: const Text('Media found on this page'),
-                subtitle: const Text('This one plays in pieces: pick it from the list, or grab the page'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  if (_sniffer.found.isEmpty && _sniffer.images.isEmpty) {
-                    _grab(_pageUrl);
-                  } else {
-                    _showMedia();
-                  }
-                },
-              ),
-            if (href.isNotEmpty) ...[
-              ListTile(
-                leading: const Icon(Icons.file_download_outlined),
-                title: const Text('Download link'),
-                subtitle: const Text('Videos, audio, pictures and subtitles'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _downloadUrl(href, referer: page, title: title.isEmpty ? null : title);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.open_in_browser_rounded),
-                title: const Text('Open link'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _controller?.loadUrl(urlRequest: URLRequest(url: WebUri(href)));
-                },
-              ),
-            ],
-            ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: const Text('Copy link'),
-              onTap: () {
-                Navigator.pop(sheet);
-                Clipboard.setData(ClipboardData(text: href.isNotEmpty ? href : src));
-                showSnack(context, 'Link copied');
-              },
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-  }
+  /// What the page has that the last scan didn't send (each scan sends only
+  /// what's new, not the whole page again: an idle page costs next to
+  /// nothing). The page keeps what it sent in `window.__fnScan`; a new page
+  /// starts afresh.
+  static const _scanScript = '''
+(function(){
+  var out=[], S=window.__fnScan;
+  if(!S){S=window.__fnScan={r:0,seen:{}};try{performance.setResourceTimingBufferSize(3000);}catch(e){}}
+  function add(o){var k=o.u+'|'+o.h+'|'+(o.w||'');if(S.seen[k])return;S.seen[k]=1;out.push(o);}
+  try{document.querySelectorAll('video,audio,source').forEach(function(e){
+    var s=e.currentSrc||e.src; if(!s||s.indexOf('blob:')===0||s.indexOf('data:')===0) return;
+    var t=e.tagName.toLowerCase(); if(t==='source'&&e.parentElement) t=e.parentElement.tagName.toLowerCase();
+    var ty=(e.getAttribute('type')||'').toLowerCase();
+    if(ty.indexOf('video')===0) t='video'; if(ty.indexOf('audio')===0) t='audio';
+    var m=t==='video'?(e.tagName.toLowerCase()==='video'?e:e.parentElement):null;
+    if(m&&m.readyState>=1&&m.videoWidth===0) t='audio';
+    add({u:s,h:t});
+  });}catch(e){}
+  try{var list=performance.getEntriesByType('resource');if(list.length<S.r)S.r=0;
+    for(var i=S.r;i<list.length;i++)add({u:list[i].name,h:list[i].initiatorType});S.r=list.length;}catch(e){}
+  try{document.querySelectorAll('img').forEach(function(e){
+    if(!e.complete||!e.naturalWidth) return;
+    var s=e.currentSrc||e.src;
+    if(e.srcset){var best=0;e.srcset.split(',').forEach(function(p){var a=p.trim().split(/\\s+/);var d=parseFloat(a[1])||0;if(a[0]&&d>best){best=d;try{s=new URL(a[0],location.href).href;}catch(x){}}});}
+    if(!s||s.indexOf('data:')===0||s.indexOf('blob:')===0) return;
+    add({u:s,h:'image',w:e.naturalWidth,ht:e.naturalHeight});
+  });}catch(e){}
+  try{document.querySelectorAll('meta[property="og:image"],meta[property="og:image:secure_url"],meta[name="twitter:image"]').forEach(function(m){
+    if(m.content){try{add({u:new URL(m.content,location.href).href,h:'image'});}catch(x){}}
+  });}catch(e){}
+  return out.length?JSON.stringify(out):'';
+})()
+''';
 
-  Future<void> _scan() async {
-    final c = _controller;
+  Future<void> _scan(BrowserTab t) async {
+    final c = t.controller;
     if (c == null || !mounted) return;
     try {
       final result = await c.evaluateJavascript(source: _scanScript);
-      if (result is! String) return;
-      if (_sniffer.userAgent == null) {
+      if (result is! String || result.isEmpty || t.disposed) return;
+      if (t.sniffer.userAgent == null) {
         final ua = await c.evaluateJavascript(source: 'navigator.userAgent');
-        if (ua is String) _sniffer.userAgent = ua;
+        if (ua is String) t.sniffer.userAgent = ua;
       }
       for (final e in (jsonDecode(result) as List)) {
         if (e is Map && e['h'] == 'image') {
-          _sniffer.considerImage('${e['u']}', width: (e['w'] as num?)?.toInt(), height: (e['ht'] as num?)?.toInt());
+          t.sniffer.considerImage('${e['u']}', width: (e['w'] as num?)?.toInt(), height: (e['ht'] as num?)?.toInt());
         } else if (e is Map) {
-          _consider('${e['u']}', hint: e['h']?.toString());
+          _consider(t, '${e['u']}', hint: e['h']?.toString());
         } else {
-          _consider(e.toString());
+          _consider(t, e.toString());
         }
       }
     } catch (_) {}
   }
 
-  Future<void> _refreshNav() async {
-    final c = _controller;
-    if (c == null) return;
-    final back = await c.canGoBack();
-    final fwd = await c.canGoForward();
-    if (!mounted) return;
-    setState(() {
-      _canGoBack = back;
-      _canGoForward = fwd;
-    });
+  /// A URL the page (or a frame in it, [frame]) loads.
+  void _consider(BrowserTab t, String url, {String? hint, String? frame}) {
+    if (t.disposed || (_blocks(t) && AdBlocker.isBlocked(url))) return;
+    t.sniffer.referer = t.url;
+    t.sniffer.consider(url, hint: hint, frame: frame);
   }
 
-  void _go(String text) {
-    final url = extractUrl(text) ??
-        'https://www.google.com/search?q=${Uri.encodeQueryComponent(text.trim())}';
-    _addressFocus.unfocus();
-    _controller?.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
-  }
-
-  /// Hands [mediaUrl] (the page, or a stream on it) back to Home. [referer]:
-  /// the embedded player it was found in, when not the page itself.
-  Future<void> _grab(String mediaUrl, {bool audio = false, String? referer}) async {
-    if (_grabbing) return;
-    setState(() => _grabbing = true);
-    try {
-      final args = await _requestArgs(mediaUrl, referer: referer);
-      if (!mounted) return;
-      Navigator.of(context).pop(BrowserGrab(
-        pageUrl: _pageUrl,
-        mediaUrl: mediaUrl,
-        pageTitle: _pageTitle,
-        requestArgs: args,
-        audio: audio,
-      ));
-    } finally {
-      if (mounted) setState(() => _grabbing = false);
-    }
-  }
-
-  /// Saves pictures found on the page straight from their URLs, each with
-  /// the cookies the browser would send to that image's host, the page as
-  /// referer and the browser's user agent. One image asks for a name; several
-  /// are named after the page.
-  Future<void> _downloadImages(List<SniffedImage> picked) async {
-    if (picked.isEmpty) return;
-    final services = AppScope.of(context);
-    if (services.storage.downloadDir == null) {
-      await services.storage.ensureDownloadDir(requestPermission: true);
-      if (!mounted) return;
-      if (services.storage.downloadDir == null) {
-        showSnack(context, services.storage.error ?? 'The download folder isn\'t available.', kind: ToastKind.error);
-        return;
-      }
-    }
-    String? ua;
-    try {
-      ua = (await _controller?.evaluateJavascript(source: 'navigator.userAgent'))?.toString();
-    } catch (_) {}
-    final host = Uri.tryParse(_pageUrl)?.host;
-    final title = (_pageTitle?.trim().isNotEmpty ?? false) ? _pageTitle!.trim() : (host ?? 'Image');
-    final cookiesByHost = <String, String>{};
-    final tasks = <(MediaInfo, DownloadOption)>[];
-    for (final image in picked) {
-      final imageHost = Uri.tryParse(image.url)?.host ?? '';
-      final cookie = cookiesByHost[imageHost] ??= await WebSession.cookieHeader([image.url]);
-      final info = MediaInfo(url: image.url, title: title, raw: const {}, thumbnail: image.url, extractor: host);
-      final option = DownloadOption(
-        kind: MediaKind.image,
-        label: 'Image',
-        detail: [
-          image.extension.toUpperCase(),
-          if (image.width != null && image.height != null) '${image.width}×${image.height}',
-        ].join(' · '),
-        extension: image.extension,
-        formatArgs: const [],
-        directUrl: image.url,
-        directHeaders: {
-          'Referer': _pageUrl,
-          if (ua != null && ua.isNotEmpty) 'User-Agent': ua,
-          if (cookie.isNotEmpty) 'Cookie': cookie,
-        },
+  /// Search with the chosen engine for text selected on the page (phones:
+  /// the text selection menu).
+  ContextMenu _textMenu(BrowserTab t) => ContextMenu(
+        menuItems: [
+          ContextMenuItem(
+            id: 1,
+            title: 'Search with ${_prefs.engineName}',
+            action: () async {
+              final text = (await t.controller?.getSelectedText())?.trim();
+              if (text == null || text.isEmpty || !mounted) return;
+              _openInNewTab(_prefs.searchUrl(text), opener: t);
+            },
+          ),
+        ],
       );
-      tasks.add((info, option));
-    }
-    if (!mounted) return;
-    final names = <String>[];
-    if (tasks.length == 1) {
-      final name = await showRenameDialog(context, info: tasks.first.$1, option: tasks.first.$2);
-      if (name == null || !mounted) return;
-      names.add(name);
-    } else {
-      var base = StorageService.sanitizeFileName(title, maxLength: 100);
-      if (base.isEmpty) base = StorageService.randomFileName(audio: false, label: 'Image');
-      final taken = {...services.downloads.reservedNames};
-      for (var i = 0; i < tasks.length; i++) {
-        final name = services.storage.uniqueBaseName('$base ${i + 1}', alsoTaken: taken, kind: MediaKind.image);
-        taken.add(name.toLowerCase());
-        names.add(name);
+
+  /// A web view shown again after being set aside: what was asked of it
+  /// meanwhile (its old controller was gone) happens now.
+  Future<void> _caughtUp(BrowserTab t, InAppWebViewController c) async {
+    final url = t.pendingUrl;
+    final desktop = t.desktopChanged;
+    t
+      ..pendingUrl = null
+      ..desktopChanged = false;
+    try {
+      if (desktop) {
+        await c.setSettings(settings: _settings(t));
+        await c.removeUserScriptsByGroupName(groupName: _desktopGroup);
+        if (t.desktop) await c.addUserScript(userScript: _desktopScript());
       }
+      await _applyAdBlock(t, reload: url == null && !desktop);
+      if (url != null) {
+        await c.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
+      } else if (desktop) {
+        await c.reload();
+      }
+    } catch (_) {}
+  }
+
+  /// The note of a visit (bookmarks, history): only for kept tabs.
+  void _visited(BrowserTab t) {
+    if (!_keepTabs) return;
+    _services.browserData.addVisit(t.url, t.title ?? '', icon: t.icon);
+  }
+
+  /// The page's favicon, from the icons it names (sharpest first, no SVG),
+  /// else the site's `/favicon.ico`.
+  Future<void> _findIcon(BrowserTab t, InAppWebViewController c) async {
+    final page = Uri.tryParse(t.url);
+    if (page == null || !(page.scheme == 'http' || page.scheme == 'https')) return;
+    String? best;
+    var bestScore = -1;
+    try {
+      for (final f in await c.getFavicons().timeout(const Duration(seconds: 6))) {
+        final u = f.url.toString();
+        if (!u.startsWith('http') || u.toLowerCase().contains('.svg')) continue;
+        final rel = (f.rel ?? '').toLowerCase();
+        final w = f.width ?? 0;
+        final score = (rel.contains('apple-touch') ? 400 : 0) + (w > 0 ? w.clamp(0, 256) : 24);
+        if (score > bestScore) {
+          bestScore = score;
+          best = u;
+        }
+      }
+    } catch (_) {}
+    best ??= '${page.scheme}://${page.host}${page.hasPort ? ':${page.port}' : ''}/favicon.ico';
+    if (t.disposed || t.url != page.toString() || t.icon == best) return;
+    t
+      ..icon = best
+      ..changed();
+    if (_keepTabs) _services.browserData.updateIcon(t.url, best);
+    _saveTabs();
+  }
+
+  Widget _webView(BrowserTab t) {
+    final blocks = _blocks(t);
+    final scheme = Theme.of(context).colorScheme;
+    t.find ??= FindInteractionController(
+      onFindResultReceived: (c, index, count, done) {
+        t
+          ..findIndex = index
+          ..findMatches = count
+          ..changed();
+      },
+    );
+    if (WebSession.isMobile) {
+      t.refresh ??= PullToRefreshController(
+        settings: PullToRefreshSettings(color: scheme.primary, backgroundColor: scheme.surfaceContainerHigh),
+        onRefresh: () => t.controller?.reload(),
+      );
     }
-    for (var i = 0; i < tasks.length; i++) {
-      await services.downloads.enqueue(info: tasks[i].$1, option: tasks[i].$2, fileBaseName: names[i]);
-    }
-    if (!mounted) return;
-    final navigator = Navigator.of(context, rootNavigator: true);
-    showSnack(
-      context,
-      tasks.length == 1 ? 'Downloading ${names.first}.${tasks.first.$2.extension}' : 'Downloading ${tasks.length} images',
-      kind: ToastKind.success,
-      actionLabel: 'View',
-      onAction: () {
-        navigator.popUntil((r) => r.isFirst);
-        services.tabRequest.value = 1;
+    if (_parks) t.keepAlive ??= InAppWebViewKeepAlive();
+    return InAppWebView(
+      key: ValueKey('web-${t.id}-${t.generation}'),
+      keepAlive: t.keepAlive,
+      webViewEnvironment: WebSession.environment,
+      initialUrlRequest: URLRequest(url: WebUri(t.url)),
+      initialSettings: _settings(t),
+      initialUserScripts: _userScripts(blocks, desktop: t.desktop),
+      findInteractionController: t.find,
+      pullToRefreshController: t.refresh,
+      contextMenu: WebSession.isMobile ? _textMenu(t) : null,
+      onWebViewCreated: (c) {
+        // Shown again after being set aside (keepAlive): the same page,
+        // with a new controller.
+        final again = t.controller != null && t.blockingApplied != null;
+        t
+          ..controller = c
+          ..blockingApplied ??= blocks;
+        // Media every frame finds, and long-presses (PageHooks).
+        c.addJavaScriptHandler(
+          handlerName: 'fnMedia',
+          callback: (args) {
+            if (args.isNotEmpty && args[0] is String) {
+              final hint = args.length > 1 && '${args[1]}'.isNotEmpty ? '${args[1]}' : null;
+              final frame = args.length > 2 && '${args[2]}'.startsWith('http') ? '${args[2]}' : null;
+              _consider(t, args[0] as String, hint: hint, frame: frame);
+            }
+            return null;
+          },
+        );
+        c.addJavaScriptHandler(
+          handlerName: 'fnPress',
+          callback: (args) {
+            if (t == _activeTab && args.isNotEmpty && args.first is Map) _onPress(t, (args.first as Map).cast<String, dynamic>());
+            return null;
+          },
+        );
+        // What changed while it was aside is applied now: desktop view, ad
+        // settings, and a page asked for meanwhile.
+        if (again) _caughtUp(t, c);
+        _refreshNav(t);
+      },
+      // The favicon as the web view sees it (Android: the picture; Windows:
+      // the picture and its address).
+      onFaviconChanged: (c, favicon) {
+        if (t.disposed) return;
+        final bytes = favicon.icon;
+        final url = favicon.url?.toString();
+        if (bytes != null && bytes.isNotEmpty) t.iconBytes = bytes;
+        if (url != null && url.startsWith('http') && !url.toLowerCase().contains('.svg')) {
+          t.icon = url;
+          if (_keepTabs) _services.browserData.updateIcon(t.url, url);
+        }
+        t.changed();
+      },
+      shouldOverrideUrlLoading: (c, action) async {
+        final url = action.request.url?.toString();
+        if (url == null) return NavigationActionPolicy.ALLOW;
+        // A tap's navigation (or a redirect soon after one: a search
+        // result's link goes through the engine first).
+        final tapped = action.hasGesture == true || DateTime.now().difference(t.lastTouch) < const Duration(seconds: 5);
+        // A link for an app (intent:, whatsapp:, mailto:…): asked about when
+        // tapped. One a page opens by itself, or a frame's (ads, often), goes
+        // nowhere (as in Chrome).
+        final scheme = Uri.tryParse(url)?.scheme.toLowerCase() ?? '';
+        if (!_webSchemes.contains(scheme)) {
+          if (action.isForMainFrame && tapped) _offerApp(t, url);
+          return NavigationActionPolicy.CANCEL;
+        }
+        if (action.isForMainFrame && widget.youtubeHandoff && isYouTubeUrl(url)) {
+          _handOff(url, t);
+          return NavigationActionPolicy.CANCEL;
+        }
+        // A tapped link to another site that an installed app opens: Chrome
+        // asks "Open in app?", and so do we (once per site and tab).
+        if (_isAndroid && action.isForMainFrame && tapped) {
+          final site = AdBlocker.siteOf(url);
+          final host = Uri.tryParse(url)?.host ?? '';
+          if (site != t.site && !t.stayedOn.contains(site) && _appHostPattern.hasMatch(host)) {
+            final app = await NativeBridge.linkApp(url);
+            if (app != null && app.found) {
+              _offerApp(t, url, app: app);
+              return NavigationActionPolicy.CANCEL;
+            }
+          }
+        }
+        // An ad page (pop-under scripts send the page there).
+        if (_blocks(t) && AdBlocker.isBlocked(url)) {
+          _noteBlocked(t, notice: action.isForMainFrame ? 'Blocked an ad page' : null);
+          return NavigationActionPolicy.CANCEL;
+        }
+        // A link to a media file: downloaded, not opened (like a download
+        // manager's browser).
+        if (action.isForMainFrame) {
+          final type = BrowserFileType.fromExtension(BrowserFileType.extensionOf(url));
+          if (type != null && type != BrowserFileType.image) {
+            _downloadFile(t, url, type);
+            return NavigationActionPolicy.CANCEL;
+          }
+        }
+        return NavigationActionPolicy.ALLOW;
+      },
+      onCreateWindow: (c, action) => _onCreateWindow(t, action),
+      onDownloadStarting: (c, request) => _onDownloadStarting(t, request),
+      // Requests pass here (see _interceptsRequests): ads are answered with
+      // nothing. On Windows the rest is checked for media (embedded players
+      // included); Android's page hooks report media, so its answer stays
+      // as quick as can be (the page waits for it).
+      shouldInterceptRequest: _interceptsRequests
+          ? (c, request) async {
+              final url = request.url.toString();
+              if (_blocks(t) && AdBlocker.isBlocked(url)) {
+                t.blocked++;
+                return WebResourceResponse(
+                  contentType: 'text/plain',
+                  contentEncoding: 'utf-8',
+                  data: Uint8List(0),
+                  statusCode: 204,
+                  reasonPhrase: 'No Content',
+                );
+              }
+              if (_isWindows) {
+                final from = request.headers?['Referer'] ?? request.headers?['referer'];
+                _consider(t, url, frame: from);
+              }
+              return null;
+            }
+          : null,
+      onLoadStart: (c, url) {
+        if (url == null || t.disposed) return;
+        final next = url.toString();
+        if (widget.youtubeHandoff && isYouTubeUrl(next)) {
+          c.stopLoading();
+          _handOff(next, t);
+          return;
+        }
+        // A new page: forget media found on the previous one; a new site
+        // counts its own blocks and has its own ad setting.
+        // Its title comes with it (else the visit would take the last
+        // page's).
+        if (next != t.url) {
+          t.sniffer.reset();
+          t.title = null;
+        }
+        if (AdBlocker.siteOf(next) != t.site) t.blocked = 0;
+        // Another site: its own favicon comes with it.
+        if (Uri.tryParse(next)?.host != t.host) {
+          t
+            ..icon = null
+            ..iconBytes = null;
+        }
+        t.url = next;
+        _applyAdBlock(t);
+        _refreshNav(t);
+        if (t == _activeTab) _syncAddress();
+        t.changed();
+      },
+      onLoadStop: (c, url) async {
+        t.refresh?.endRefreshing();
+        String? title;
+        try {
+          title = await c.getTitle();
+        } catch (_) {
+          // Set aside meanwhile (see _refreshNav).
+        }
+        if (t.disposed) return;
+        t.title = (title?.trim().isEmpty ?? true) ? t.title : title!.trim();
+        if (t.title != null) _services.browserData.updateTitle(t.url, t.title!);
+        _refreshNav(t);
+        _findIcon(t, c);
+        if (t == _activeTab) _scan(t);
+        _saveTabs();
+        t.changed();
+      },
+      onUpdateVisitedHistory: (c, url, _) {
+        if (url == null || t.disposed) return;
+        t.url = url.toString();
+        _visited(t);
+        if (t == _activeTab) _syncAddress();
+        _refreshNav(t);
+        _saveTabs();
+      },
+      onTitleChanged: (c, title) {
+        if (t.disposed || title == null || title.trim().isEmpty) return;
+        t.title = title.trim();
+        _services.browserData.updateTitle(t.url, t.title!);
+        t.changed();
+      },
+      onProgressChanged: (c, progress) {
+        if (t.disposed) return;
+        t
+          ..progress = progress / 100
+          ..changed();
+        if (progress >= 100) {
+          t.refresh?.endRefreshing();
+          _refreshNav(t);
+        }
       },
     );
   }
 
-  void _showMedia() {
+  // ───── Layout ─────
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _activeTab;
+    _syncNativeView();
+    if (_redirectOnly || !_ready || t == null) {
+      return const Scaffold(body: Center(child: EnergyLoader(size: 56)));
+    }
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    showKitSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 640),
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+    final wide = Breakpoints.isWide(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final data = _services.browserData;
+
+    String viewKey(BrowserTab tab) => '${tab.id}-${tab.generation}';
+    final awake = {for (final tab in _tabs) if (tab.live) viewKey(tab)};
+    _views.removeWhere((key, _) => !awake.contains(key));
+
+    final pages = Stack(
+      children: [
+        // The page's picture, standing in for it under a glass pop-up (see
+        // _overPagePicture); the web view, back over it, hides it until
+        // it's dropped.
+        if (_pagePicture != null && !t.onStart)
+          Positioned.fill(
+            child: IgnorePointer(child: Image.memory(_pagePicture!, fit: BoxFit.fill, gaplessPlayback: true)),
+          ),
+        if (_parks) ...[
+          // Only the shown tab's web view is in the tree (see _parks), and
+          // none under a glass pop-up.
+          if (t.live && !t.onStart && !_showTabs && !_pictureInPlace)
+            Positioned.fill(
+              child: KeyedSubtree(
+                key: ValueKey('view-${viewKey(t)}'),
+                child: _views.putIfAbsent(viewKey(t), () => _webView(t)),
+              ),
+            ),
+        ] else
+          // Every awake tab keeps its web view; only the shown one is on
+          // stage.
+          for (final tab in _tabs)
+            if (tab.live)
+              Offstage(
+                key: ValueKey('view-${viewKey(tab)}'),
+                offstage: tab != t || tab.onStart || _showTabs,
+                child: TickerMode(enabled: tab == t, child: _views.putIfAbsent(viewKey(tab), () => _webView(tab))),
+              ),
+        if (t.onStart)
+          Positioned.fill(
+            child: AuroraBackground(
+              intensity: 0.5,
+              child: StartPage(onSearch: _focusAddress, onOpen: _load),
+            ),
+          ),
+        if (_suggesting)
+          Positioned.fill(
+            child: ListenableBuilder(
+              listenable: data,
+              builder: (context, _) => SuggestionsPanel(
+                query: _typed,
+                onOpen: _load,
+                onSearch: (q) => _load(_prefs.searchUrl(q)),
+                onFill: _fill,
+              ),
+            ),
+          ),
+      ],
+    );
+
+    final menu = KitMenuButton<String>(
+      tooltip: 'More',
+      onSelected: (v) {
+        switch (v) {
+          case 'new':
+            _openInNewTab(null);
+          case 'bookmark':
+            _toggleBookmark(t);
+          case 'library':
+            _openLibrary();
+          case 'find':
+            _openFind();
+          case 'share':
+            _share(t.url, title: t.title);
+          case 'copy':
+            Clipboard.setData(ClipboardData(text: t.url));
+            showSnack(context, 'Link copied');
+          case 'desktop':
+            _toggleDesktop(t);
+          case 'pin':
+            _pinSite(t);
+          case 'settings':
+            _openSettings();
+        }
+      },
+      entries: [
+        if (_keepTabs) const KitMenuEntry(value: 'new', label: 'New tab', icon: Icons.add_box_outlined),
+        if (!t.onStart)
+          KitMenuEntry(
+            value: 'bookmark',
+            label: 'Bookmark this page',
+            icon: data.isBookmarked(t.url) ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+            checked: data.isBookmarked(t.url),
+          ),
+        const KitMenuEntry(value: 'library', label: 'Bookmarks & history', icon: Icons.bookmarks_outlined),
+        if (!t.onStart && t.find != null) const KitMenuEntry(value: 'find', label: 'Find in page', icon: Icons.search_rounded),
+        if (!t.onStart && WebSession.isMobile) const KitMenuEntry(value: 'share', label: 'Share page', icon: Icons.share_rounded),
+        if (!t.onStart) const KitMenuEntry(value: 'copy', label: 'Copy link', icon: Icons.link_rounded),
+        if (WebSession.isMobile) KitMenuEntry(value: 'desktop', label: 'Desktop view', icon: Icons.desktop_windows_outlined, checked: t.desktop),
+        if (!t.onStart) const KitMenuEntry(value: 'pin', label: 'Pin this site', icon: Icons.push_pin_outlined),
+        const KitMenuEntry(value: 'settings', label: 'Browser settings', icon: Icons.settings_outlined),
+      ],
+    );
+
+    final top = Material(
+      color: scheme.surfaceContainerLow,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (wide && _keepTabs)
+              ListenableBuilder(
+                listenable: Listenable.merge(_tabs),
+                builder: (context, _) => TabStrip(
+                  tabs: _tabs,
+                  active: t,
+                  onSelect: _show,
+                  onClose: _closeTab,
+                  onNew: () => _openInNewTab(null),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 6, 6),
+              child: Row(
+                children: [
+                  KitBackButton(close: true, tooltip: 'Close Browser Mode', onPressed: () => Navigator.of(context).pop()),
+                  if (wide) ...[
+                    IconButton(tooltip: 'Back', onPressed: _canGoBack(t) ? _back : null, icon: const Icon(Icons.arrow_back_rounded)),
+                    IconButton(tooltip: 'Forward', onPressed: t.canGoForward ? () => t.controller?.goForward() : null, icon: const Icon(Icons.arrow_forward_rounded)),
+                    if (_keepTabs) IconButton(tooltip: 'Home', onPressed: _goHome, icon: const Icon(Icons.home_rounded)),
+                  ],
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: BrowserAddressBar(
+                      controller: _address,
+                      focusNode: _addressFocus,
+                      tab: t,
+                      onSubmitted: _go,
+                      onReload: _reloadOrStop,
+                    ),
+                  ),
+                  if (_suggesting)
+                    TextButton(onPressed: () => _addressFocus.unfocus(), child: const Text('Cancel'))
+                  else ...[
+                    if (!t.onStart) _ShieldButton(tab: t, on: _blocks(t), onPressed: () => _showShield(t)),
+                    if (wide) ...[
+                      const SizedBox(width: 4),
+                      MediaButton(
+                        size: 40,
+                        count: t.sniffer.found.length + t.sniffer.images.length,
+                        busy: _grabbing,
+                        onPressed: t.onStart ? null : () => _showMedia(t),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    menu,
+                  ],
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 3,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 200),
+                opacity: t.loading && !t.onStart ? 1 : 0,
+                child: GradientProgressBar(value: t.progress, height: 3, wavy: false),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final switcher = Positioned.fill(
+      child: Material(
+        color: scheme.surface,
+        child: SafeArea(
+          bottom: false,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text('Media found on this page', style: theme.textTheme.titleLarge),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
                 child: Text(
-                  'Tap one to get its download options. Videos usually appear after you press play.',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  _tabs.length == 1 ? '1 tab' : '${_tabs.length} tabs',
+                  style: theme.textTheme.headlineSmall,
                 ),
               ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final (title, items) in [
-                      (
-                        'Videos',
-                        _sniffer.found.values.where((m) => !m.isAudio && !m.isSubtitle).toList().reversed.toList(),
-                      ),
-                      ('Audio', _sniffer.found.values.where((m) => m.isAudio).toList().reversed.toList()),
-                      ('Subtitles', _sniffer.found.values.where((m) => m.isSubtitle).toList().reversed.toList()),
-                    ])
-                      if (items.isNotEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-                          child: Text(
-                            '$title · ${items.length}',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: scheme.primary,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        for (final m in items)
-                          ListTile(
-                            leading: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                gradient: m.isAudio ? null : context.brand.gradient,
-                                color: m.isAudio ? scheme.secondaryContainer : null,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Icon(
-                                switch (m.kind) {
-                                  SniffedKind.audio => Icons.music_note_rounded,
-                                  SniffedKind.video => Icons.movie_rounded,
-                                  SniffedKind.subtitle => Icons.closed_caption_rounded,
-                                  _ => Icons.stream_rounded,
-                                },
-                                color: m.isAudio ? scheme.onSecondaryContainer : Colors.white,
-                              ),
-                            ),
-                            title: Text(
-                              [m.label, m.format, if (m.sizeBytes != null) formatBytes(m.sizeBytes)].join(' · '),
-                              style: const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            subtitle: Text(_shortUrl(m.url), maxLines: 2, overflow: TextOverflow.ellipsis),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () {
-                              Navigator.pop(context);
-                              if (m.isSubtitle) {
-                                _downloadFile(m.url, BrowserFileType.subtitle, referer: m.referer);
-                              } else {
-                                // Its player's address: embed hosts often
-                                // only serve media to it.
-                                _grab(m.url, audio: m.isAudio, referer: m.referer);
-                              }
-                            },
-                          ),
-                      ],
-                    if (_sniffer.images.isNotEmpty)
-                      _ImagePicker(
-                        images: _sniffer.images.values.toList(),
-                        referer: _pageUrl,
-                        onDownload: (picked) {
-                          Navigator.pop(context);
-                          _downloadImages(picked);
-                        },
-                      ),
-                  ],
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge(_tabs),
+                  builder: (context, _) => TabSwitcher(
+                    tabs: _tabs,
+                    active: t,
+                    canReopen: data.closed.isNotEmpty,
+                    onSelect: _show,
+                    onClose: _closeTab,
+                    onNew: () => _openInNewTab(null),
+                    onCloseAll: _closeAll,
+                    onReopen: _reopenClosed,
+                    onDone: () => setState(() => _showTabs = false),
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
             ],
           ),
         ),
       ),
     );
-  }
 
-  String _shortUrl(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return url;
-    final path = uri.path.length > 60 ? '…${uri.path.substring(uri.path.length - 60)}' : uri.path;
-    return '${uri.host}$path';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    if (_redirectOnly) {
-      return const Scaffold(body: Center(child: EnergyLoader(size: 56)));
-    }
     return PopScope(
-      canPop: !_canGoBack,
+      canPop: !(_showTabs || _suggesting || t.finding || _canGoBack(t)),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _controller?.goBack();
+        if (!didPop) _back();
       },
       child: Scaffold(
-        appBar: AppBar(
-          backgroundColor: scheme.surfaceContainerLow,
-          titleSpacing: 0,
-          leading: KitBackButton(
-            close: true,
-            tooltip: 'Close Browser Mode',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          title: Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: SizedBox(
-              height: 44,
-              child: TextField(
-                controller: _address,
-                focusNode: _addressFocus,
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.go,
-                autocorrect: false,
-                onSubmitted: _go,
-                style: theme.textTheme.bodyMedium,
-                decoration: InputDecoration(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  prefixIcon: Icon(
-                    _pageUrl.startsWith('https') ? Icons.lock_rounded : Icons.public_rounded,
-                    size: 18,
-                  ),
-                  hintText: 'Search or enter address',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(999),
-                    borderSide: BorderSide(color: scheme.primary),
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                top,
+                Expanded(
+                  // Touches on the page (see BrowserTab.lastTouch); the page
+                  // still gets them.
+                  child: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (_) {
+                      final t = _activeTab;
+                      if (t != null && !t.onStart && !_suggesting) t.lastTouch = DateTime.now();
+                    },
+                    child: pages,
                   ),
                 ),
-              ),
-            ),
-          ),
-          actions: [
-            KitHeaderButton(
-              tooltip: 'Back',
-              onPressed: _canGoBack ? () => _controller?.goBack() : null,
-              icon: Icons.arrow_back_rounded,
-              glassIcon: CupertinoIcons.chevron_back,
-            ),
-            KitHeaderButton(
-              tooltip: 'Forward',
-              onPressed: _canGoForward ? () => _controller?.goForward() : null,
-              icon: Icons.arrow_forward_rounded,
-              glassIcon: CupertinoIcons.chevron_forward,
-            ),
-            KitMenuButton<String>(
-              tooltip: 'More',
-              backgroundColor: scheme.secondaryContainer,
-              foregroundColor: scheme.onSecondaryContainer,
-              onSelected: (v) {
-                switch (v) {
-                  case 'reload':
-                    _controller?.reload();
-                  case 'desktop':
-                    _toggleDesktop();
-                  case 'pin':
-                    _pinSite();
-                  case 'adblock':
-                    _toggleAdBlock();
-                }
-              },
-              entries: [
-                KitMenuEntry(
-                  value: 'adblock',
-                  checked: _blockAds,
-                  label: _blockAds && _blocked.value > 0 ? 'Block ads & trackers · ${_blocked.value} blocked' : 'Block ads & trackers',
-                ),
-                const KitMenuEntry(value: 'reload', label: 'Reload', icon: Icons.refresh_rounded),
-                if (WebSession.isMobile) KitMenuEntry(value: 'desktop', label: 'Desktop view', checked: _desktop),
-                const KitMenuEntry(value: 'pin', label: 'Pin this site', icon: Icons.push_pin_outlined),
+                if (t.finding) FindBar(key: ValueKey('find-${t.id}'), tab: t, onClose: _closeFind),
+                // While typing, the keyboard needs the room.
+                if (!wide && _keepTabs && !_suggesting && !keyboard)
+                  BrowserToolbar(
+                    tab: t,
+                    tabCount: _tabs.length,
+                    grabbing: _grabbing,
+                    onBack: _canGoBack(t) ? _back : null,
+                    onForward: t.canGoForward ? () => t.controller?.goForward() : null,
+                    onMedia: () => _showMedia(t),
+                    onTabs: _openSwitcher,
+                    onHome: _goHome,
+                  ),
+                if (!wide && !_keepTabs && !_suggesting && !keyboard)
+                  // The YouTube view's single page: back and the media button.
+                  _SinglePageBar(
+                    tab: t,
+                    grabbing: _grabbing,
+                    onBack: _canGoBack(t) ? _back : null,
+                    onMedia: () => _showMedia(t),
+                  ),
               ],
             ),
-            const SizedBox(width: 4),
-          ],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(5),
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 200),
-              opacity: _progress < 1 ? 1 : 0,
-              child: GradientProgressBar(value: _progress, height: 4, wavy: false),
-            ),
-          ),
-        ),
-        body: Column(
-          children: [
-            Expanded(
-              child: InAppWebView(
-                webViewEnvironment: WebSession.environment,
-                initialUrlRequest: URLRequest(url: WebUri(_startUrl)),
-                initialSettings: _settings(),
-                initialUserScripts: _userScripts(),
-                onWebViewCreated: (c) {
-                  _controller = c;
-                  // Media every frame finds, and long-presses (PageHooks).
-                  c.addJavaScriptHandler(
-                    handlerName: 'fnMedia',
-                    callback: (args) {
-                      if (args.isNotEmpty && args[0] is String) {
-                        final hint = args.length > 1 && '${args[1]}'.isNotEmpty ? '${args[1]}' : null;
-                        final frame = args.length > 2 && '${args[2]}'.startsWith('http') ? '${args[2]}' : null;
-                        _consider(args[0] as String, hint: hint, frame: frame);
-                      }
-                      return null;
-                    },
-                  );
-                  c.addJavaScriptHandler(
-                    handlerName: 'fnPress',
-                    callback: (args) {
-                      if (args.isNotEmpty && args.first is Map) _onPress((args.first as Map).cast<String, dynamic>());
-                      return null;
-                    },
-                  );
-                },
-                shouldOverrideUrlLoading: (c, action) async {
-                  final url = action.request.url?.toString();
-                  if (url == null) return NavigationActionPolicy.ALLOW;
-                  if (action.isForMainFrame && widget.youtubeHandoff && isYouTubeUrl(url)) {
-                    _handOff(url);
-                    return NavigationActionPolicy.CANCEL;
-                  }
-                  // An ad page (pop-under scripts send the page there).
-                  if (_blockAds && AdBlocker.isBlocked(url)) {
-                    _noteBlocked(notice: action.isForMainFrame ? 'Blocked an ad page' : null);
-                    return NavigationActionPolicy.CANCEL;
-                  }
-                  // A link to a media file: downloaded, not opened (like a
-                  // download manager's browser).
-                  if (action.isForMainFrame) {
-                    final type = BrowserFileType.fromExtension(BrowserFileType.extensionOf(url));
-                    if (type != null && type != BrowserFileType.image) {
-                      _downloadFile(url, type);
-                      return NavigationActionPolicy.CANCEL;
-                    }
-                  }
-                  return NavigationActionPolicy.ALLOW;
-                },
-                onCreateWindow: _onCreateWindow,
-                onDownloadStarting: _onDownloadStarting,
-                // Windows: every request passes here (no content blockers):
-                // ads are answered with nothing, everything else is checked
-                // for media (embedded players included).
-                shouldInterceptRequest: _interceptsRequests
-                    ? (c, request) async {
-                        final url = request.url.toString();
-                        if (_blockAds && AdBlocker.isBlocked(url)) {
-                          _blocked.value++;
-                          return WebResourceResponse(
-                            contentType: 'text/plain',
-                            contentEncoding: 'utf-8',
-                            data: Uint8List(0),
-                            statusCode: 204,
-                            reasonPhrase: 'No Content',
-                          );
-                        }
-                        final from = request.headers?['Referer'] ?? request.headers?['referer'];
-                        _consider(url, frame: from);
-                        return null;
-                      }
-                    : null,
-                onLoadStart: (c, url) {
-                  if (url == null) return;
-                  if (widget.youtubeHandoff && isYouTubeUrl(url.toString())) {
-                    c.stopLoading();
-                    _handOff(url.toString());
-                    return;
-                  }
-                  // A new page: forget media found on the previous one.
-                  if (url.toString() != _pageUrl) _sniffer.reset();
-                  setState(() {
-                    _pageUrl = url.toString();
-                    if (!_addressFocus.hasFocus) _address.text = _pageUrl;
-                  });
-                },
-                onLoadStop: (c, url) async {
-                  final title = await c.getTitle();
-                  if (!mounted) return;
-                  setState(() => _pageTitle = (title?.trim().isEmpty ?? true) ? null : title!.trim());
-                  _refreshNav();
-                  _scan();
-                },
-                onUpdateVisitedHistory: (c, url, _) {
-                  if (url == null) return;
-                  setState(() {
-                    _pageUrl = url.toString();
-                    if (!_addressFocus.hasFocus) _address.text = _pageUrl;
-                  });
-                  _refreshNav();
-                },
-                onTitleChanged: (c, title) => setState(() => _pageTitle = title),
-                onProgressChanged: (c, progress) => setState(() => _progress = progress / 100),
-                onLoadResource: (c, resource) {
-                  final u = resource.url?.toString();
-                  if (u != null) _consider(u);
-                },
-              ),
-            ),
-            _GrabBar(
-              mediaCount: _sniffer.found.length + _sniffer.images.length,
-              grabbing: _grabbing,
-              onGrabPage: () => _grab(_pageUrl),
-              onShowMedia: _sniffer.found.isEmpty && _sniffer.images.isEmpty ? null : _showMedia,
-            ),
+            if (_showTabs) switcher,
           ],
         ),
       ),
@@ -1079,13 +1561,40 @@ class _BrowserScreenState extends State<BrowserScreen> {
   }
 }
 
-class _GrabBar extends StatelessWidget {
-  const _GrabBar({required this.mediaCount, required this.grabbing, required this.onGrabPage, this.onShowMedia});
+/// The shield in the address bar: ads blocked here (and how many).
+class _ShieldButton extends StatelessWidget {
+  const _ShieldButton({required this.tab, required this.on, required this.onPressed});
 
-  final int mediaCount;
+  final BrowserTab tab;
+  final bool on;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: on ? 'Ads blocked: ${tab.blocked}' : 'Ads allowed here',
+      onPressed: onPressed,
+      icon: Badge(
+        isLabelVisible: on && tab.blocked > 0,
+        label: Text(tab.blocked > 99 ? '99+' : '${tab.blocked}'),
+        child: Icon(
+          on ? Icons.shield_rounded : Icons.remove_moderator_outlined,
+          color: on ? scheme.primary : scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// The bottom bar of the single-page browser (the YouTube view's).
+class _SinglePageBar extends StatelessWidget {
+  const _SinglePageBar({required this.tab, required this.grabbing, required this.onBack, required this.onMedia});
+
+  final BrowserTab tab;
   final bool grabbing;
-  final VoidCallback onGrabPage;
-  final VoidCallback? onShowMedia;
+  final VoidCallback? onBack;
+  final VoidCallback onMedia;
 
   @override
   Widget build(BuildContext context) {
@@ -1097,186 +1606,21 @@ class _GrabBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GradientButton(
-                      label: 'Grab this page',
-                      icon: Icons.download_for_offline_rounded,
-                      loading: grabbing,
-                      expand: true,
-                      height: 50,
-                      onPressed: onGrabPage,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Badge(
-                    isLabelVisible: mediaCount > 0,
-                    label: Text('$mediaCount'),
-                    child: OutlinedButton.icon(
-                      onPressed: grabbing ? null : onShowMedia,
-                      icon: const Icon(Icons.video_library_rounded),
-                      label: const Text('Media found'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The Images section of "Media found": previews to pick, then download.
-class _ImagePicker extends StatefulWidget {
-  const _ImagePicker({required this.images, required this.referer, required this.onDownload});
-
-  final List<SniffedImage> images;
-  final String referer;
-  final void Function(List<SniffedImage> picked) onDownload;
-
-  @override
-  State<_ImagePicker> createState() => _ImagePickerState();
-}
-
-class _ImagePickerState extends State<_ImagePicker> {
-  final Set<String> _picked = {};
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final images = widget.images;
-    final all = _picked.length == images.length;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+        child: SizedBox(
+          height: 64,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              Expanded(
-                child: Text(
-                  'Images · ${images.length}',
-                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary, fontWeight: FontWeight.w800),
-                ),
-              ),
-              TextButton(
-                onPressed: () => setState(() {
-                  if (all) {
-                    _picked.clear();
-                  } else {
-                    _picked.addAll(images.map((i) => i.url));
-                  }
-                }),
-                child: Text(all ? 'Select none' : 'Select all'),
+              IconButton(tooltip: 'Back', onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded)),
+              MediaButton(count: tab.sniffer.found.length + tab.sniffer.images.length, busy: grabbing, onPressed: onMedia),
+              IconButton(
+                tooltip: 'Forward',
+                onPressed: tab.canGoForward ? () => tab.controller?.goForward() : null,
+                icon: const Icon(Icons.arrow_forward_rounded),
               ),
             ],
           ),
-          LayoutBuilder(builder: (context, c) {
-            final columns = (c.maxWidth / 120).floor().clamp(3, 6);
-            return GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: images.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-              ),
-              itemBuilder: (context, i) {
-                final image = images[i];
-                final picked = _picked.contains(image.url);
-                return Semantics(
-                  button: true,
-                  selected: picked,
-                  label: 'Image ${i + 1}',
-                  child: Material(
-                    color: scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => setState(() {
-                        if (!_picked.remove(image.url)) _picked.add(image.url);
-                      }),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.network(
-                            image.url,
-                            headers: {'Referer': widget.referer},
-                            fit: BoxFit.cover,
-                            cacheWidth: 300,
-                            errorBuilder: (_, _, _) => Icon(Icons.photo_rounded, color: scheme.onSurfaceVariant),
-                          ),
-                          if (image.width != null && image.height != null)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                color: Colors.black54,
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                child: Text(
-                                  '${image.width}×${image.height}',
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  style: theme.textTheme.labelSmall?.copyWith(color: Colors.white),
-                                ),
-                              ),
-                            ),
-                          Positioned(
-                            right: 4,
-                            top: 4,
-                            child: Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: picked ? scheme.primary : Colors.black26,
-                                border: Border.all(color: Colors.white, width: 2),
-                              ),
-                              child: picked ? Icon(Icons.check_rounded, size: 14, color: scheme.onPrimary) : null,
-                            ),
-                          ),
-                          if (picked)
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                border: Border.all(color: scheme.primary, width: 3),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
-          }),
-          const SizedBox(height: 12),
-          GradientButton(
-            label: _picked.isEmpty
-                ? 'Pick images to download'
-                : _picked.length == 1
-                    ? 'Download 1 image'
-                    : 'Download ${_picked.length} images',
-            icon: Icons.download_rounded,
-            expand: true,
-            height: 48,
-            onPressed: _picked.isEmpty
-                ? null
-                : () => widget.onDownload(images.where((i) => _picked.contains(i.url)).toList()),
-          ),
-        ],
+        ),
       ),
     );
   }

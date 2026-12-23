@@ -300,17 +300,34 @@ class MediaInfo {
     if (start < 0 || end <= start) throw const FormatException('yt-dlp returned no data.');
     final map = (jsonDecode(json.substring(start, end + 1)) as Map).cast<String, dynamic>();
 
+    final musicSources = [sourceUrl, map['original_url']];
     final entries = <PlaylistEntry>[];
     final isPlaylist = map['_type'] == 'playlist' && map['entries'] is List;
     if (isPlaylist) {
       for (final e in (map['entries'] as List).whereType<Map>()) {
         final entry = PlaylistEntry.fromJson(e.cast<String, dynamic>());
-        if (entry != null) entries.add(entry);
+        if (entry != null) {
+          final entryUrl = _keepMusicHost(entry.url, musicSources);
+          entries.add(
+            entryUrl == entry.url
+                ? entry
+                : PlaylistEntry(
+                    url: entryUrl,
+                    title: entry.title,
+                    duration: entry.duration,
+                    thumbnail: entry.thumbnail,
+                    id: entry.id,
+                    channel: entry.channel,
+                    viewCount: entry.viewCount,
+                    isList: entry.isList,
+                  ),
+          );
+        }
       }
     }
 
     return MediaInfo(
-      url: (map['webpage_url'] ?? map['original_url'] ?? sourceUrl).toString(),
+      url: _keepMusicHost((map['webpage_url'] ?? map['original_url'] ?? sourceUrl).toString(), musicSources),
       title: (map['title'] ?? map['fulltitle'] ?? map['id'] ?? 'Untitled').toString(),
       thumbnail: _bestThumb(map),
       uploader: (map['uploader'] ?? map['channel'] ?? map['creator'] ?? map['playlist_uploader'])?.toString(),
@@ -327,6 +344,21 @@ class MediaInfo {
 
   /// How many entries the playlist has in all, when the site says.
   int? get playlistCount => (raw['playlist_count'] as num?)?.toInt();
+
+  /// Keeps the `music.youtube.com` host when yt-dlp canonicalised a YouTube
+  /// Music link to `www.youtube.com`, so history and "Fetch again" keep it
+  /// as YouTube Music.
+  static String _keepMusicHost(String url, Iterable<Object?> sources) {
+    final fromMusic = sources.any((u) => Uri.tryParse('${u ?? ''}')?.host.toLowerCase() == 'music.youtube.com');
+    if (!fromMusic) return url;
+    final parsed = Uri.tryParse(url);
+    if (parsed == null) return url;
+    final host = parsed.host.toLowerCase();
+    if (host == 'youtube.com' || host == 'www.youtube.com' || host == 'm.youtube.com') {
+      return parsed.replace(host: 'music.youtube.com').toString();
+    }
+    return url;
+  }
 
   static String? _bestThumb(Map<String, dynamic> map) {
     final t = map['thumbnail']?.toString();

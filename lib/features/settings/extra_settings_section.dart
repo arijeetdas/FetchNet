@@ -10,7 +10,7 @@ import '../../ui_kit/kit.dart';
 /// Settings → Extra Settings: subtitles, quick download presets, download
 /// limits and copied links.
 /// The Extra Settings cards, so Settings can place them in its sections.
-enum ExtraCard { subtitles, lyrics, presets, downloads, browser }
+enum ExtraCard { subtitles, lyrics, presets, downloads, clipboard }
 
 class ExtraSettingsCards extends StatelessWidget {
   const ExtraSettingsCards({super.key, this.only = ExtraCard.values});
@@ -31,20 +31,9 @@ class ExtraSettingsCards extends StatelessWidget {
           ExtraCard.lyrics: _LyricsCard(s: s, ffmpeg: ffmpeg),
           ExtraCard.presets: _PresetsCard(s: s),
           ExtraCard.downloads: _DownloadsCard(s: s),
-          ExtraCard.browser: SettingsCard(
+          ExtraCard.clipboard: SettingsCard(
               padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
               children: [
-                KitSwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: s.blockAds,
-                  onChanged: s.setBlockAds,
-                  secondary: const _Glyph(Icons.shield_rounded),
-                  title: const _Title('Block ads and trackers'),
-                  subtitle: const Text(
-                    'In Browser Mode: ads, trackers and pop-ups of the sites you open are blocked.',
-                  ),
-                ),
-                const Divider(height: 8),
                 KitSwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: s.detectClipboard,

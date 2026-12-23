@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../widgets/app_dialog.dart' show DialogButton;
 import '../widgets/app_navigation.dart';
 import '../widgets/liquid_nav_bar.dart';
 import '../widgets/page_parts.dart' show PillButton;
@@ -158,28 +159,63 @@ abstract final class MaterialKit {
         child: d.child,
       );
 
-  static Widget alertDialog(BuildContext context, KitAlertDialog a) => AlertDialog(
+  static Widget alertDialog(BuildContext context, KitAlertDialog a) {
+    final actions = a.actions;
+    // An alert with an icon is laid out centred: FetchNet's dialog buttons
+    // (two or three) then share the width, as in Liquid Glass.
+    final shared = a.icon != null &&
+        actions != null &&
+        actions.length >= 2 &&
+        actions.length <= 3 &&
+        actions.every((b) => b is DialogButton);
+    return AlertDialog(
         icon: a.icon,
         title: a.title,
         content: a.content,
-        actions: a.actions,
+        actions: shared
+            ? [
+                Row(
+                  children: [
+                    for (final (i, b) in actions.indexed) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(child: b),
+                    ],
+                  ],
+                ),
+              ]
+            : actions,
         shape: a.shape,
         titlePadding: a.titlePadding,
         contentPadding: a.contentPadding,
         actionsPadding: a.actionsPadding,
       );
+  }
 
-  static Future<T?> showSheet<T>(BuildContext context, KitSheet sheet) => showModalBottomSheet<T>(
-        context: context,
-        builder: sheet.builder,
-        showDragHandle: sheet.showDragHandle,
-        isScrollControlled: sheet.isScrollControlled,
-        useSafeArea: sheet.useSafeArea,
-        constraints: sheet.constraints,
-        backgroundColor: sheet.backgroundColor,
-        barrierColor: sheet.barrierColor,
-        shape: sheet.shape,
-      );
+  static Future<T?> showSheet<T>(BuildContext context, KitSheet sheet) {
+    final panel = sheet.panel;
+    return showModalBottomSheet<T>(
+      context: context,
+      builder: panel == null
+          ? sheet.builder
+          // A rounded card of the sheet's colour, inset from the edges.
+          : (context) => Padding(
+                padding: EdgeInsets.fromLTRB(10, 0, 10, 10 + MediaQuery.paddingOf(context).bottom),
+                child: Material(
+                  color: panel,
+                  borderRadius: BorderRadius.circular(28),
+                  clipBehavior: Clip.antiAlias,
+                  child: sheet.builder(context),
+                ),
+              ),
+      showDragHandle: sheet.showDragHandle,
+      isScrollControlled: sheet.isScrollControlled,
+      useSafeArea: sheet.useSafeArea,
+      constraints: sheet.constraints,
+      backgroundColor: panel == null ? sheet.backgroundColor : Colors.transparent,
+      barrierColor: sheet.barrierColor,
+      shape: sheet.shape,
+    );
+  }
 
   // ───── Controls ─────
 
@@ -222,19 +258,32 @@ abstract final class MaterialKit {
             ? null
             : IconButton.styleFrom(backgroundColor: m.backgroundColor, foregroundColor: m.foregroundColor),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        // Room for an icon, the label and a checkbox on one line.
+        constraints: m.entries.any((e) => e.checked != null) ? const BoxConstraints(minWidth: 268, maxWidth: 320) : null,
         onSelected: m.onSelected,
-        itemBuilder: (context) => [
-          for (final e in m.entries)
-            if (e.checked != null)
-              CheckedPopupMenuItem<T>(value: e.value, checked: e.checked!, child: Text(e.label))
-            else
+        itemBuilder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          return [
+            for (final e in m.entries)
               PopupMenuItem<T>(
                 value: e.value,
-                child: e.icon == null
+                child: e.icon == null && e.checked == null
                     ? Text(e.label)
-                    : ListTile(leading: Icon(e.icon), title: Text(e.label), contentPadding: EdgeInsets.zero),
+                    : ListTile(
+                        leading: e.icon == null ? null : Icon(e.icon),
+                        title: Text(e.label),
+                        contentPadding: EdgeInsets.zero,
+                        // On or off, always shown as a checkbox.
+                        trailing: e.checked == null
+                            ? null
+                            : Icon(
+                                e.checked! ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                                color: e.checked! ? scheme.primary : scheme.onSurfaceVariant,
+                              ),
+                      ),
               ),
-        ],
+          ];
+        },
       );
 
   static Widget dropdown<T>(BuildContext context, KitDropdown<T> d) => DropdownButton<T>(

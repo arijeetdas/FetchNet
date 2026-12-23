@@ -233,6 +233,66 @@ class SitesService extends ChangeNotifier {
 
   // ───── Name & icon ─────
 
+  final Map<String, Future<String?>> _logos = {};
+
+  /// A site's logo (a search engine's, for Browser Mode's start page),
+  /// fetched from the site itself once and kept: [logo] first when given,
+  /// then the icons its home page names, then `/favicon.ico`. `null` when
+  /// there's none (or no connection yet).
+  Future<String?> logoFor(String siteUrl, {String? logo}) {
+    final site = Uri.tryParse(siteUrl);
+    if (site == null || site.host.isEmpty) return Future.value(null);
+    return _cached('logo-${site.host}', (http, key) async {
+      final candidates = <Uri>[if (logo != null) Uri.parse(logo)];
+      try {
+        final res = await _request(http, site);
+        final base = res.redirects.isNotEmpty ? site.resolveUri(res.redirects.last.location) : site;
+        candidates.addAll(iconsFromHtml(await _readText(res, maxBytes: 600 * 1024)).map(base.resolve));
+      } catch (_) {}
+      candidates.add(site.resolve('/favicon.ico'));
+      for (final c in candidates) {
+        final path = await _saveIcon(http, c, key);
+        if (path != null) return path;
+      }
+      return null;
+    });
+  }
+
+  /// The picture at [url], fetched once and kept under [key] (a search
+  /// engine's full logo, for Browser Mode's start page).
+  Future<String?> imageFor(String url, String key) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return Future.value(null);
+    return _cached(key, (http, key) => _saveIcon(http, uri, key));
+  }
+
+  /// The file kept under [key], or what [fetch] saves there; asked once per
+  /// run (a failure, such as no connection, is tried again next time).
+  Future<String?> _cached(String key, Future<String?> Function(HttpClient http, String key) fetch) {
+    return _logos[key] ??= () async {
+      final support = await getApplicationSupportDirectory();
+      final dir = Directory(p.join(support.path, 'site_icons'));
+      final stem = key.replaceAll(RegExp(r'[^a-z0-9.-]'), '_');
+      if (dir.existsSync()) {
+        for (final f in dir.listSync().whereType<File>()) {
+          if (p.basenameWithoutExtension(f.path) == stem) return f.path;
+        }
+      }
+      final http = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 10)
+        ..userAgent = WebSession.desktopUserAgent;
+      try {
+        return await fetch(http, key);
+      } finally {
+        http.close(force: true);
+      }
+    }()
+        .then((path) {
+      if (path == null) _logos.remove(key);
+      return path;
+    });
+  }
+
   Future<({String name, String? iconPath})> _fetchMeta(Uri site, String key) async {
     final label = key.split('.').first;
     final fallbackName = label.isEmpty ? key : label[0].toUpperCase() + label.substring(1);

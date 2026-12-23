@@ -94,10 +94,17 @@ abstract final class GlassKit {
   static double _dispersion(GlassTuning t) => 1.5 * t.refraction;
 
   /// FetchNet's own glass surfaces, tuned like the package's.
-  static LiquidGlassSettings _tuned(BuildContext context, {required double tint, required double blur, required double thickness, double saturation = 1.5}) {
+  static LiquidGlassSettings _tuned(
+    BuildContext context, {
+    required double tint,
+    required double blur,
+    required double thickness,
+    double saturation = 1.5,
+    Color? color,
+  }) {
     final t = GlassTuningScope.of(context);
     return LiquidGlassSettings(
-      glassColor: Theme.of(context).colorScheme.surface.withValues(alpha: tint.clamp(0.0, 1.0)),
+      glassColor: (color ?? Theme.of(context).colorScheme.surface).withValues(alpha: tint.clamp(0.0, 1.0)),
       blur: blur,
       thickness: thickness + 54 * t.refraction,
       saturation: saturation,
@@ -111,12 +118,38 @@ abstract final class GlassKit {
   }
 
   /// Glass for dialogs and sheets: frosted and tinted enough for their
-  /// text to read on anything.
-  static LiquidGlassSettings platter(BuildContext context) {
+  /// text to read on anything. [color]: a tint of its own (a sheet's
+  /// [KitSheet.panel]) instead of the theme's surface.
+  static LiquidGlassSettings platter(BuildContext context, {Color? color}) {
     final o = GlassTuningScope.of(context).opacity;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return _tuned(context, tint: dark ? 0.35 + 0.54 * o : 0.3 + 0.5 * o, blur: 18, thickness: 8, saturation: 1.6);
+    final dark = color == null
+        ? Theme.of(context).brightness == Brightness.dark
+        : ThemeData.estimateBrightnessForColor(color) == Brightness.dark;
+    // In front of a web page (see NativeBackdrop): frosted almost solid.
+    final tint = NativeBackdrop.of(context) ? 0.93 : (dark ? 0.35 + 0.54 * o : 0.3 + 0.5 * o);
+    return _tuned(context, tint: tint, blur: 18, thickness: 8, saturation: 1.6, color: color);
   }
+
+  /// A platter's content, with a backing of its own over a web page (see
+  /// NativeBackdrop): Android draws glass's tint over a native view only
+  /// in part, so the page would show through behind the text.
+  static Widget _backed(BuildContext context, Widget child, {Color? color}) {
+    if (!NativeBackdrop.of(context)) return child;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: color ?? Theme.of(context).colorScheme.surface),
+      child: child,
+    );
+  }
+
+  /// A menu's glass: the platter's over a web page, the menu's own
+  /// otherwise.
+  static LiquidGlassSettings? _menuGlass(BuildContext context) => NativeBackdrop.of(context) ? platter(context) : null;
+
+  /// Glass menus open now. They aren't routes, so a screen's own Back
+  /// handling checks this first: Back closes the menu (see
+  /// [_GlassMenuButton]), nothing else.
+  static final Set<_GlassMenuButtonState<dynamic>> _openMenus = {};
+  static bool get menuOpen => _openMenus.any((m) => m._showing);
 
   /// Glass for the sidebar: clearer, like the tab bar.
   static LiquidGlassSettings chrome(BuildContext context) =>
@@ -253,7 +286,7 @@ abstract final class GlassKit {
           quality: GlassQuality.premium,
           useOwnLayer: true,
           clipBehavior: Clip.antiAlias,
-          child: d.child,
+          child: _backed(context, d.child),
         ),
       );
 
@@ -265,32 +298,52 @@ abstract final class GlassKit {
     final buttons = actions.whereType<DialogButton>().toList();
     final title = _textOf(a.title);
     final native = buttons.isNotEmpty && buttons.length <= 3 && buttons.length == actions.length && (a.title == null || title != null);
-    if (!native) return dialog(context, KitDialog(shape: a.shape, child: _AlertLayout(alert: a)));
+    // Over a web page the package's alert can't be given a backing (see
+    // NativeBackdrop): FetchNet's own layout on a backed platter instead.
+    if (!native || NativeBackdrop.of(context)) return dialog(context, KitDialog(shape: a.shape, child: _AlertLayout(alert: a)));
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(24),
       child: Center(
-        child: Material(
-          type: MaterialType.transparency,
-          child: GlassDialog(
-            title: title,
-            maxWidth: 380,
-            content: a.icon == null && a.content == null
-                ? null
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (a.icon != null) ...[
-                        IconTheme(data: IconThemeData(color: scheme.primary, size: 32), child: a.icon!),
-                        const SizedBox(height: 10),
-                      ],
-                      ?a.content,
-                    ],
-                  ),
-            actions: [
-              for (final b in buttons)
-                GlassDialogAction(label: b.label, onPressed: b.onPressed, isPrimary: b.primary && !b.destructive, isDestructive: b.destructive),
-            ],
+        // Scrolls when the keyboard leaves too little room (a dialog with a
+        // text field), instead of pushing its top off the screen.
+        child: SingleChildScrollView(
+          child: Material(
+            type: MaterialType.transparency,
+            child: GlassDialog(
+              settings: NativeBackdrop.of(context) ? platter(context) : null,
+              // Icon, title and text centred, one under the other (the
+              // package's own title sits above everything, aligned apart).
+              maxWidth: 380,
+              content: a.icon == null && a.content == null && title == null
+                  ? null
+                  : DefaultTextStyle.merge(
+                      textAlign: TextAlign.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (a.icon != null) ...[
+                            Center(child: IconTheme(data: IconThemeData(color: scheme.primary, size: 32), child: a.icon!)),
+                            const SizedBox(height: 12),
+                          ],
+                          if (title != null) ...[
+                            Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontSize: 18),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          ?a.content,
+                        ],
+                      ),
+                    ),
+              actions: [
+                for (final b in buttons)
+                  GlassDialogAction(label: b.label, onPressed: b.onPressed, isPrimary: b.primary && !b.destructive, isDestructive: b.destructive),
+              ],
+            ),
           ),
         ),
       ),
@@ -308,7 +361,10 @@ abstract final class GlassKit {
         backgroundColor: Colors.transparent,
         elevation: 0,
         showDragHandle: false,
-        builder: (context) => _SheetFrame(handle: sheet.showDragHandle, child: sheet.builder(context)),
+        builder: (route) => NativeBackdrop.carry(
+          context,
+          Builder(builder: (route) => _SheetFrame(handle: sheet.showDragHandle, tint: sheet.panel, child: sheet.builder(route))),
+        ),
       );
 
   // ───── Controls: the lenses ─────
@@ -366,25 +422,12 @@ abstract final class GlassKit {
 
   // ───── Menus & floating buttons ─────
 
-  static Widget menuButton<T>(BuildContext context, KitMenuButton<T> m) => GlassPullDownButton(
-        icon: Icon(m.icon, color: m.foregroundColor),
-        semanticLabel: m.tooltip,
-        menuWidth: 250,
-        items: [
-          for (final e in m.entries)
-            GlassMenuItem(
-              title: e.label,
-              icon: e.icon == null ? null : Icon(e.icon),
-              trailing: e.checked == true ? const Icon(Icons.check_rounded, size: 18) : null,
-              semanticsSelected: e.checked,
-              onTap: () => m.onSelected(e.value),
-            ),
-        ],
-      );
+  static Widget menuButton<T>(BuildContext context, KitMenuButton<T> m) => _GlassMenuButton<T>(menu: m);
 
   static Widget dropdown<T>(BuildContext context, KitDropdown<T> d) {
     final current = d.items.where((e) => e.$1 == d.value).firstOrNull?.$2 ?? '';
     return GlassPullDownButton(
+      settings: _menuGlass(context),
       label: current,
       icon: const Icon(Icons.unfold_more_rounded, size: 18),
       buttonHeight: 40,
@@ -588,6 +631,7 @@ class _AlertLayout extends StatelessWidget {
                 padding: a.contentPadding ?? const EdgeInsets.fromLTRB(24, 16, 24, 0),
                 child: DefaultTextStyle(
                   style: theme.textTheme.bodyMedium!.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  textAlign: a.icon == null ? TextAlign.start : TextAlign.center,
                   child: a.content!,
                 ),
               ),
@@ -595,7 +639,18 @@ class _AlertLayout extends StatelessWidget {
           if (a.actions != null && a.actions!.isNotEmpty)
             Padding(
               padding: a.actionsPadding ?? const EdgeInsets.fromLTRB(24, 24, 24, 24),
-              child: OverflowBar(alignment: MainAxisAlignment.end, spacing: 8, overflowSpacing: 8, children: a.actions!),
+              // FetchNet's dialog buttons (two or three) share the width, as
+              // the glass alert's do; anything else lines up at the end.
+              child: a.actions!.length <= 3 && a.actions!.every((b) => b is DialogButton)
+                  ? Row(
+                      children: [
+                        for (final (i, b) in a.actions!.indexed) ...[
+                          if (i > 0) const SizedBox(width: 10),
+                          Expanded(child: b),
+                        ],
+                      ],
+                    )
+                  : OverflowBar(alignment: MainAxisAlignment.end, spacing: 8, overflowSpacing: 8, children: a.actions!),
             )
           else
             const SizedBox(height: 24),
@@ -608,10 +663,14 @@ class _AlertLayout extends StatelessWidget {
 /// A sheet's glass: inset from the screen's edges, with a grabber when the
 /// sheet has one.
 class _SheetFrame extends StatelessWidget {
-  const _SheetFrame({required this.handle, required this.child});
+  const _SheetFrame({required this.handle, required this.child, this.tint});
 
   final bool handle;
   final Widget child;
+
+  /// The sheet's own colour ([KitSheet.panel]): the glass is tinted with it,
+  /// and is the sheet's only panel.
+  final Color? tint;
 
   @override
   Widget build(BuildContext context) {
@@ -623,29 +682,107 @@ class _SheetFrame extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: GlassContainer(
           shape: const LiquidRoundedSuperellipse(borderRadius: 34),
-          settings: GlassKit.platter(context),
+          settings: GlassKit.platter(context, color: tint),
           quality: GlassQuality.premium,
           useOwnLayer: true,
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (handle)
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 10, bottom: 14),
-                    width: 38,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: scheme.onSurfaceVariant.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(3),
+          child: GlassKit._backed(
+            context,
+            color: tint,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (handle)
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 10, bottom: 14),
+                      width: 38,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
                     ),
                   ),
-                ),
-              Flexible(child: child),
-            ],
+                // Ink of the sheet's own buttons splashes on the glass.
+                Flexible(child: tint == null ? child : Material(type: MaterialType.transparency, child: child)),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [GlassKit.menuButton]: the iOS pull-down menu, which Android's Back
+/// closes (it isn't a route, so Back would otherwise close the screen
+/// under it). Its platter is the menu's own glass, frosted almost solid
+/// over a web page (see NativeBackdrop).
+class _GlassMenuButton<T> extends StatefulWidget {
+  const _GlassMenuButton({required this.menu});
+
+  final KitMenuButton<T> menu;
+
+  @override
+  State<_GlassMenuButton<T>> createState() => _GlassMenuButtonState<T>();
+}
+
+class _GlassMenuButtonState<T> extends State<_GlassMenuButton<T>> {
+  final _controller = GlassMenuController();
+  bool _open = false;
+
+  /// Open (it shows) after a tap on the button.
+  void _checkOpened() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _open || !_controller.isOpen) return;
+        GlassKit._openMenus.add(this);
+        setState(() => _open = true);
+      });
+
+  /// Closed: the menu says so as its closing animation starts (it still
+  /// shows then, so it isn't asked).
+  void _closed() {
+    GlassKit._openMenus.remove(this);
+    if (mounted && _open) setState(() => _open = false);
+  }
+
+  /// Really open: a close the menu didn't report can't keep Back blocked.
+  bool get _showing => _open && _controller.isOpen;
+
+  @override
+  void dispose() {
+    GlassKit._openMenus.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.menu;
+    return PopScope(
+      canPop: !_showing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _showing) _controller.close();
+      },
+      child: Listener(
+        onPointerUp: (_) => _checkOpened(),
+        child: GlassPullDownButton(
+          controller: _controller,
+          onClose: _closed,
+          settings: GlassKit._menuGlass(context),
+          icon: Icon(m.icon, color: m.foregroundColor),
+          semanticLabel: m.tooltip,
+          menuWidth: 272,
+          items: [
+            for (final e in m.entries)
+              GlassMenuItem(
+                title: e.label,
+                icon: e.icon == null ? null : Icon(e.icon),
+                trailing: e.checked == true ? const Icon(Icons.check_rounded, size: 18) : null,
+                semanticsSelected: e.checked,
+                onTap: () => m.onSelected(e.value),
+              ),
+          ],
         ),
       ),
     );

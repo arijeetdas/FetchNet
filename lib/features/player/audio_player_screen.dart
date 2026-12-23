@@ -633,9 +633,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
     final panel = colors.art ? Color.lerp(_palette!.bottom, Colors.black, 0.15)! : Theme.of(context).colorScheme.surfaceContainer;
     showKitSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 560),
+      // The kit draws the panel (with Liquid Glass, the glass is it).
+      panel: panel,
       builder: (sheet) => StatefulBuilder(
         builder: (sheet, refresh) {
           void apply(VoidCallback change) {
@@ -655,81 +656,73 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
             runSpacing: 8,
             children: [for (final (v, text) in items) _Chip(text: text, selected: v == selected, colors: colors, onTap: () => apply(() => onPick(v)))],
           );
-          return Padding(
-            padding: EdgeInsets.fromLTRB(10, 0, 10, 10 + MediaQuery.paddingOf(sheet).bottom),
-            child: Material(
-              color: panel,
-              borderRadius: BorderRadius.circular(28),
-              clipBehavior: Clip.antiAlias,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 38,
-                        height: 4,
-                        decoration: BoxDecoration(color: colors.muted.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(99)),
-                      ),
-                    ),
-                    if (!sleep) ...[
-                      label('Speed'),
-                      chips<double>(
-                        [
-                          for (final r in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]) (r, r == 1 ? '1×' : '${r.toString().replaceAll(RegExp(r'\.0$'), '')}×'),
-                        ],
-                        _rate,
-                        _setRate,
-                      ),
-                      label('Skip with the arrows'),
-                      chips<int>(
-                        [
-                          for (final s in const [5, 10, 15, 30]) (s, '$s s'),
-                        ],
-                        _skip,
-                        (s) => setState(() => _skip = s),
-                      ),
-                    ],
-                    label('Sleep timer · $_sleepLabel'),
-                    chips<int>(
-                      [(0, 'Off'), (15, '15 min'), (30, '30 min'), (45, '45 min'), (60, '1 hour'), (-1, 'End of song')],
-                      _sleepAtEnd ? -1 : (_sleepAt == null ? 0 : -2),
-                      (m) => m == 0 ? _setSleep(null) : (m < 0 ? _setSleep(null, endOfSong: true) : _setSleep(Duration(minutes: m))),
-                    ),
-                    if (!sleep) ...[
-                      const SizedBox(height: 16),
-                      _MenuRow(
-                        icon: _loop ? Icons.repeat_one_on_rounded : Icons.repeat_one_rounded,
-                        title: 'Loop',
-                        value: _loop ? 'On' : 'Off',
-                        colors: colors,
-                        onTap: () => apply(() => _setLoop(!_loop)),
-                      ),
-                      _MenuRow(
-                        icon: Icons.info_outline_rounded,
-                        title: 'File',
-                        value: p.basename(widget.path),
-                        colors: colors,
-                        onTap: () {
-                          Navigator.pop(sheet);
-                          _showInfo(colors, panel);
-                        },
-                      ),
-                      _MenuRow(
-                        icon: Icons.open_in_new_rounded,
-                        title: 'Open with',
-                        value: 'Play it in another app',
-                        colors: colors,
-                        onTap: () {
-                          Navigator.pop(sheet);
-                          _openWith();
-                        },
-                      ),
-                    ],
-                  ],
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(color: colors.muted.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(99)),
+                  ),
                 ),
-              ),
+                if (!sleep) ...[
+                  label('Speed'),
+                  chips<double>(
+                    [
+                      for (final r in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]) (r, r == 1 ? '1×' : '${r.toString().replaceAll(RegExp(r'\.0$'), '')}×'),
+                    ],
+                    _rate,
+                    _setRate,
+                  ),
+                  label('Skip with the arrows'),
+                  chips<int>(
+                    [
+                      for (final s in const [5, 10, 15, 30]) (s, '$s s'),
+                    ],
+                    _skip,
+                    (s) => setState(() => _skip = s),
+                  ),
+                ],
+                label('Sleep timer · $_sleepLabel'),
+                chips<int>(
+                  [(0, 'Off'), (15, '15 min'), (30, '30 min'), (45, '45 min'), (60, '1 hour'), (-1, 'End of song')],
+                  _sleepAtEnd ? -1 : (_sleepAt == null ? 0 : -2),
+                  (m) => m == 0 ? _setSleep(null) : (m < 0 ? _setSleep(null, endOfSong: true) : _setSleep(Duration(minutes: m))),
+                ),
+                if (!sleep) ...[
+                  const SizedBox(height: 16),
+                  _MenuRow(
+                    icon: _loop ? Icons.repeat_one_on_rounded : Icons.repeat_one_rounded,
+                    title: 'Loop',
+                    value: _loop ? 'On' : 'Off',
+                    colors: colors,
+                    onTap: () => apply(() => _setLoop(!_loop)),
+                  ),
+                  _MenuRow(
+                    icon: Icons.info_outline_rounded,
+                    title: 'File',
+                    value: p.basename(widget.path),
+                    colors: colors,
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      _showInfo(colors, panel);
+                    },
+                  ),
+                  _MenuRow(
+                    icon: Icons.open_in_new_rounded,
+                    title: 'Open with',
+                    value: 'Play it in another app',
+                    colors: colors,
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      _openWith();
+                    },
+                  ),
+                ],
+              ],
             ),
           );
         },
@@ -757,41 +750,34 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
     ];
     showKitSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: 560),
+      panel: panel,
       builder: (sheet) => Padding(
-        padding: EdgeInsets.fromLTRB(10, 0, 10, 10 + MediaQuery.paddingOf(sheet).bottom),
-        child: Material(
-          color: panel,
-          borderRadius: BorderRadius.circular(28),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (k, v) in rows)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 80,
-                          child: Text(k, style: TextStyle(color: colors.muted)),
-                        ),
-                        Expanded(
-                          child: SelectableText(
-                            v,
-                            style: TextStyle(color: colors.fg, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (k, v) in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 80,
+                      child: Text(k, style: TextStyle(color: colors.muted)),
                     ),
-                  ),
-              ],
-            ),
-          ),
+                    Expanded(
+                      child: SelectableText(
+                        v,
+                        style: TextStyle(color: colors.fg, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );

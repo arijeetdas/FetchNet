@@ -18,7 +18,7 @@ class SiteIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final brand = site.brand;
     if (brand != null) return BrandGlyph(brand: brand, size: size);
-    final letter = _LetterTile(name: site.name, size: size);
+    final letter = LetterTile(name: site.name, size: size);
     final path = site.iconPath;
     if (path == null || !File(path).existsSync()) return letter;
     return ClipRRect(
@@ -82,11 +82,13 @@ class BrandGlyph extends StatelessWidget {
   }
 }
 
-class _LetterTile extends StatelessWidget {
-  const _LetterTile({required this.name, required this.size});
+/// A tile with a name's first letter: the theme's gradient, or [color].
+class LetterTile extends StatelessWidget {
+  const LetterTile({super.key, required this.name, required this.size, this.color});
 
   final String name;
   final double size;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +97,11 @@ class _LetterTile extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(gradient: context.brand.gradient, borderRadius: BorderRadius.circular(size * 0.26)),
+      decoration: BoxDecoration(
+        gradient: color == null ? context.brand.gradient : null,
+        color: color,
+        borderRadius: BorderRadius.circular(size * 0.26),
+      ),
       child: Text(
         letter,
         style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: size * 0.46),

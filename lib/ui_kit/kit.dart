@@ -11,6 +11,32 @@ export 'ui_look.dart';
 // whichever look is on (see [UiLook]). Their parameters mirror the Material
 // widgets they stand in for.
 
+/// Marks a screen whose content is a native view (Browser Mode's web
+/// pages). Glass blurs what Flutter draws behind it; a native view isn't
+/// drawn by Flutter, so glass in front of one would be nearly clear, its
+/// text over the page. Glass under this marker (menus, sheets and dialogs
+/// opened from it included) is frosted almost solid instead.
+class NativeBackdrop extends InheritedWidget {
+  const NativeBackdrop({super.key, required super.child, this.active = true});
+
+  /// Off while the screen shows a picture of its native view in Flutter
+  /// (Browser Mode does, under its glass pop-ups): glass is real glass then.
+  final bool active;
+
+  static bool of(BuildContext context) => context.getInheritedWidgetOfExactType<NativeBackdrop>()?.active ?? false;
+
+  /// [child] (a sheet's or dialog's, built in a route of its own) marked
+  /// too when [from] (where it was opened) is.
+  static Widget carry(BuildContext from, Widget child) => of(from) ? NativeBackdrop(child: child) : child;
+
+  @override
+  bool updateShouldNotify(NativeBackdrop oldWidget) => false;
+}
+
+/// A [KitMenuButton]'s menu is open (Liquid Glass menus aren't routes:
+/// a screen's own Back handling leaves Back to them while one is).
+bool get kitMenuOpen => GlassKit.menuOpen;
+
 /// A dialog with its own content (a [Dialog]).
 class KitDialog extends StatelessWidget {
   const KitDialog({
@@ -73,6 +99,7 @@ Future<T?> showKitSheet<T>({
   Color? backgroundColor,
   Color? barrierColor,
   ShapeBorder? shape,
+  Color? panel,
 }) {
   final sheet = KitSheet(
     builder: builder,
@@ -83,6 +110,7 @@ Future<T?> showKitSheet<T>({
     backgroundColor: backgroundColor,
     barrierColor: barrierColor,
     shape: shape,
+    panel: panel,
   );
   return context.liquidGlass ? GlassKit.showSheet<T>(context, sheet) : MaterialKit.showSheet<T>(context, sheet);
 }
@@ -98,7 +126,15 @@ class KitSheet {
     this.backgroundColor,
     this.barrierColor,
     this.shape,
+    this.panel,
   });
+
+  /// A sheet in colours of its own (the players' ⋮ menus): its content sits
+  /// on a panel of this colour, inset from the screen's edges, drawn by the
+  /// kit (Material: a rounded card; Liquid Glass: the glass, tinted with it).
+  /// The content must not draw a panel of its own, or Liquid Glass shows
+  /// both.
+  final Color? panel;
 
   final WidgetBuilder builder;
   final bool showDragHandle;

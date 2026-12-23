@@ -5,7 +5,9 @@ class PageHooks {
 
   /// Reports media the page loads (`fnMedia`: url, hint, frame address)
   /// and long-presses / right-clicks on pictures, video, audio and links
-  /// (`fnPress`: {kind, src, href, page, title}).
+  /// (`fnPress`: {kind, src, href, page, title, text}; `kind` is `img`,
+  /// `video`, `audio`, `link`, or `text` for a right-click on selected text,
+  /// whose `text` is the selection; for a link, `text` is the link's text).
   ///
   /// It watches the requests the page makes (fetch, XMLHttpRequest, the
   /// resources it loads), `<video>` / `<audio>` / `<source>` / `<track>`
@@ -132,10 +134,20 @@ class PageHooks {
       }
       var href = link ? link.href : '';
       if (href.indexOf('javascript:') === 0) href = '';
-      if (!src && !href) return;
+      var linkText = link ? (link.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+      if (!src && !href) {
+        // Right-click on selected text (mouse only: a long-press on a phone
+        // has to keep selecting text).
+        var sel = String(window.getSelection ? window.getSelection() : '').trim();
+        var mouse = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+        if (!sel || !mouse) return;
+        ev.preventDefault();
+        call('fnPress', [{ kind: 'text', src: '', href: '', page: location.href, title: '', text: sel.slice(0, 500) }]);
+        return;
+      }
       ev.preventDefault();
-      var title = (media && (media.alt || media.title)) || (link && (link.textContent || '').trim()) || document.title || '';
-      call('fnPress', [{ kind: kind, src: src, href: href, page: location.href, title: title.slice(0, 120) }]);
+      var title = (media && (media.alt || media.title)) || linkText || document.title || '';
+      call('fnPress', [{ kind: kind, src: src, href: href, page: location.href, title: title.slice(0, 120), text: linkText }]);
     } catch (e) {}
   }, true);
 })();

@@ -7,6 +7,8 @@ import '../engine/gallery_engine.dart';
 import '../services/cover_art.dart';
 import '../services/gallery_service.dart';
 import '../services/download_manager.dart';
+import '../services/browser_settings.dart';
+import '../services/browser_store.dart';
 import '../services/extra_settings.dart';
 import '../services/fetch_service.dart';
 import '../services/history_store.dart';
@@ -44,6 +46,7 @@ class AppServices {
     required this.gallery,
     required this.extras,
     required this.creator,
+    required this.browser,
     required this.cookieArgs,
   })  : themeMode = ValueNotifier(prefs.themeMode),
         userTheme = ValueNotifier(prefs.userTheme),
@@ -78,6 +81,7 @@ class AppServices {
       history: history,
       extras: extras,
       creator: CreatorSettings(prefs.store),
+      browser: BrowserSettings(prefs.store),
       cookieArgs: cookieArgs,
       gallery: GalleryService(galleryEngine, prefs, cookieArgs: cookieArgs),
       downloads: DownloadManager(
@@ -128,6 +132,12 @@ class AppServices {
 
   /// Settings → Creator Settings: clips, Shorts / Reels and snapshots.
   final CreatorSettings creator;
+
+  /// Settings → Browser: search engine, home page, ad blocking, tabs.
+  final BrowserSettings browser;
+
+  /// Browser Mode's bookmarks, history and open tabs (read when it opens).
+  final BrowserStore browserData = BrowserStore();
 
   /// The browser's cookies for a link (see [FetchService.cookieArgs]).
   final CookieArgsProvider cookieArgs;

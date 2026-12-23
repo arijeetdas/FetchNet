@@ -80,7 +80,7 @@ On each occasion day FetchNet sends one notification. It wishes the user and say
 
 Picked in Settings → Theme. Three theme tiles sit under the System / Light / Dark tiles, built the same way: the first three themes (`fetchnet`, `summer`, `winter`). A chosen theme that isn't one of those takes the second place (`settingsThemeTiles`). The Themes row ("Choose from different options to match your vibe.") opens the Themes page with every theme. Both show a live preview of each theme, in light or dark as picked under Theme (System follows the device).
 
-Toasts use the theme's own tinted surface (`surfaceContainer` in dark), so they match whatever theme is worn.
+Toasts use the theme's own tinted surface (`surfaceContainer` in dark), so they match whatever theme is worn. So does the Material floating nav bar (`LiquidNavBar`: `surfaceContainerLow` in dark, `surfaceContainerLowest` in light). The video player's ⋮ panel is always dark: it wears `AppTheme.dark(activeLook)` and its near-black is retinted to the theme's hue. Don't hard-code FetchNet violet's surface colours in shared chrome, or they show through every theme. Don't wrap widgets in a bare `ThemeData(...)` either: it has no `BrandPalette`, so `context.brand` below it falls back to violet. Start from `AppTheme.light/dark(look)` instead.
 
 Each theme has a signature of its own, so no two look alike. User themes are worn all day, so scenes stay light: a few dozen shapes a frame, and costly patterns (frost) are drawn once and reused.
 

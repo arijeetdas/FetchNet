@@ -473,6 +473,14 @@ class MainActivity : FlutterActivity() {
                 // "Wi-Fi only" downloads: false only on mobile data.
                 "isOnWifi" -> result.success(isOnWifi())
 
+                // Browser Mode: the installed app that opens a link (like
+                // Chrome's "Open in app?"), and opening the link there.
+                "linkApp" -> result.success(call.argument<String>("url")?.let { linkApp(it) })
+                "openLinkInApp" -> {
+                    val url = call.argument<String>("url")
+                    result.success(url != null && openLinkInApp(url, call.argument<String>("package")))
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -566,6 +574,92 @@ class MainActivity : FlutterActivity() {
 
     private fun pipSupported(): Boolean =
         Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    /**
+     * The intent a link stands for: a web or app link, or an `intent:` URI.
+     * Like Chrome, a page's intent can't name a component or a selector and
+     * only reaches activities that accept BROWSABLE links.
+     */
+    private fun linkIntent(url: String): Intent? {
+        val intent = try {
+            if (url.startsWith("intent:", ignoreCase = true)) {
+                Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
+                    component = null
+                    selector = null
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            }
+        } catch (e: Exception) {
+            return null
+        }
+        return intent.addCategory(Intent.CATEGORY_BROWSABLE)
+    }
+
+    private fun isWebLink(intent: Intent): Boolean =
+        intent.data?.scheme?.lowercase().let { it == "http" || it == "https" }
+
+    /** Apps that open any web page (browsers): never offered for a link. */
+    private fun browserPackages(): Set<String> {
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE)
+        return packageManager.queryIntentActivities(probe, PackageManager.MATCH_ALL)
+            .map { it.activityInfo.packageName }
+            .toSet()
+    }
+
+    /**
+     * The app (not a browser, not FetchNet) that opens [url]: its name,
+     * package and icon (PNG). For a non-web link with no app that can be
+     * seen, the link's fallback page if it names one, else just `{}` (an app
+     * may still open it). `null` for a web page no app claims.
+     */
+    private fun linkApp(url: String): Map<String, Any?>? {
+        val intent = linkIntent(url) ?: return null
+        val web = isWebLink(intent)
+        val skip = if (web) browserPackages() + packageName else setOf(packageName)
+        val app = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .firstOrNull { it.activityInfo.packageName !in skip }
+        if (app == null) {
+            if (web) return null
+            return mapOf("fallback" to intent.getStringExtra("browser_fallback_url"), "package" to intent.`package`)
+        }
+        return mapOf(
+            "label" to app.loadLabel(packageManager).toString(),
+            "package" to app.activityInfo.packageName,
+            "icon" to runCatching { iconPng(app.loadIcon(packageManager)) }.getOrNull(),
+        )
+    }
+
+    private fun iconPng(drawable: android.graphics.drawable.Drawable, size: Int = 96): ByteArray {
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
+    }
+
+    /** Opens [url] in [pkg] (or any app but a browser); false if none would. */
+    private fun openLinkInApp(url: String, pkg: String?): Boolean {
+        val intent = linkIntent(url) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (isWebLink(intent)) {
+            if (pkg != null) {
+                intent.setPackage(pkg)
+            } else if (Build.VERSION.SDK_INT >= 30) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+            }
+        }
+        return try {
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        } catch (e: SecurityException) {
+            false
+        }
+    }
 
     /** On Wi-Fi / Ethernet (or offline: nothing to wait for), not mobile data. */
     private fun isOnWifi(): Boolean {

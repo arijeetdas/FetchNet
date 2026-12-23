@@ -22,6 +22,7 @@ import '../../ui_kit/glass_tuning.dart';
 import '../../ui_kit/kit.dart';
 import 'creator_settings_screen.dart';
 import 'about_dialog.dart';
+import 'browser_settings_screen.dart';
 import 'engines_screen.dart';
 import 'extra_settings_section.dart';
 import 'info_dialogs.dart';
@@ -251,7 +252,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     // ───── Extras: subtitles, lyrics, Browser Mode and copied links ─────
     final extras = section('Extras', const [
-      ExtraSettingsCards(only: [ExtraCard.subtitles, ExtraCard.lyrics, ExtraCard.browser]),
+      ExtraSettingsCards(only: [ExtraCard.subtitles, ExtraCard.lyrics]),
+      SizedBox(height: 12),
+      BrowserSettingsCard(),
+      SizedBox(height: 12),
+      ExtraSettingsCards(only: [ExtraCard.clipboard]),
     ]);
 
     // ───── Engines ─────

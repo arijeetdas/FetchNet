@@ -24,10 +24,37 @@ void main() {
   const music = 'https://music.youtube.com/watch?v=dQw4w9WgXcQ';
   const video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
-  test('music.youtube.com links are recognised', () {
-    expect(_info(music).isYouTubeMusic, isTrue);
-    expect(_info(video).isYouTubeMusic, isFalse);
+  test('music.youtube.com links are recognised and keep their host for history', () {
+    final m = _info(music);
+    expect(m.isYouTubeMusic, isTrue);
+    expect(m.url, music);
+    // Fetching the saved history URL again still recognises YouTube Music.
+    final refetched = _info(m.url);
+    expect(refetched.isYouTubeMusic, isTrue);
+    expect(refetched.url, music);
+
+    final v = _info(video);
+    expect(v.isYouTubeMusic, isFalse);
+    expect(v.url, video);
     expect(_info('https://vimeo.com/1', extractor: 'Vimeo').isYouTubeMusic, isFalse);
+  });
+
+  test('music.youtube.com playlists keep music.youtube.com on their entries', () {
+    final playlist = MediaInfo.parse(
+      jsonEncode({
+        '_type': 'playlist',
+        'title': 'Album',
+        'extractor_key': 'YoutubeTab',
+        'webpage_url': 'https://www.youtube.com/playlist?list=PL123',
+        'original_url': 'https://music.youtube.com/playlist?list=PL123',
+        'entries': [
+          {'id': 'dQw4w9WgXcQ', 'title': 'Song', 'url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'},
+        ],
+      }),
+      sourceUrl: 'https://music.youtube.com/playlist?list=PL123',
+    );
+    expect(playlist.url, 'https://music.youtube.com/playlist?list=PL123');
+    expect(playlist.entries.single.url, music);
   });
 
   test('YouTube Music audio gets a square album cover', () {
